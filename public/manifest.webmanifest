@@ -1,0 +1,27 @@
+{
+  "name": "Litsnow",
+  "short_name": "Litsnow",
+  "description": "El teu catàleg de GeForce NOW al navegador: cerca un joc i juga.",
+  "lang": "ca",
+  "id": "/",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#080a0d",
+  "theme_color": "#080a0d",
+  "prefer_related_applications": false,
+  "icons": [
+    {
+      "src": "/litsnow-mark-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/litsnow-mark.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}
