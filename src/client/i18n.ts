@@ -8,6 +8,8 @@ type TranslationLeaf = string;
 type TranslationTree = { [key: string]: TranslationLeaf | TranslationTree };
 
 const FALLBACK_LOCALE = "en";
+// The desktop build ships Catalan first, so a fresh install starts in Catalan too.
+const DEFAULT_LOCALE = "ca";
 const LOCALE_STORAGE_KEY = "opennow.locale";
 
 const localeSources = import.meta.glob<string>("../../locales/*.json", {
@@ -90,7 +92,9 @@ function getBrowserLocaleCandidates(): string[] {
 }
 
 function getInitialLocale(): string {
-  return readStoredLocale() ?? getBrowserLocaleCandidates()[0] ?? FALLBACK_LOCALE;
+  const stored = readStoredLocale();
+  if (stored) return stored;
+  return getLocaleSource(DEFAULT_LOCALE) === null ? FALLBACK_LOCALE : DEFAULT_LOCALE;
 }
 
 function parseLocaleJson(locale: string, raw: string): TranslationTree | null {
