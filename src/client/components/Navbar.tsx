@@ -3,6 +3,7 @@ import { House, Library, Settings, User, Timer, HardDrive, X, PlayCircle, Square
 import { useEffect, useRef, useState, type JSX } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "../i18n";
+import { InstallAppButton } from "./InstallAppButton";
 import { LitsnowLogoMark } from "./LitsnowLogoMark";
 import { MotionSpinner } from "./MotionSpinner";
 
@@ -320,6 +321,7 @@ export function Navbar({
       </div>
 
       <div className="navbar-right">
+        <InstallAppButton />
         {activeSession && !controllerMode && (
           <div className="navbar-session-actions">
             <button

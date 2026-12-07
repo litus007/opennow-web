@@ -362,6 +362,33 @@ body,
   z-index: 2;
 }
 
+.navbar-install {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border: 1px solid color-mix(in srgb, var(--ink) 14%, transparent);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--ink) 8%, transparent);
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 150ms ease, border-color 150ms ease;
+}
+
+.navbar-install:hover {
+  background: color-mix(in srgb, var(--ink) 14%, transparent);
+  border-color: color-mix(in srgb, var(--ink) 22%, transparent);
+}
+
+@media (max-width: 720px) {
+  .navbar-install span {
+    display: none;
+  }
+}
+
 .navbar-session-actions {
   display: flex;
   align-items: center;
