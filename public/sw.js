@@ -6,16 +6,27 @@
  * cached from /api. The only cached asset is the waiting page shown while the
  * server boots, so a cold Render instance never looks like a blank tab.
  */
-const CACHE = "litsnow-shell-v1";
+const CACHE = "litsnow-shell-v3";
 const WAITING_PAGE = "/offline.html";
-const PRECACHE = [WAITING_PAGE, "/litsnow-mark-192.png", "/manifest.webmanifest"];
+const PRECACHE = [WAITING_PAGE, "/offline.js", "/litsnow-mark-192.png", "/manifest.webmanifest"];
 const NAVIGATION_TIMEOUT_MS = 5000;
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
     (async () => {
       const cache = await caches.open(CACHE);
-      await cache.addAll(PRECACHE).catch(() => {});
+      // "reload" skips the HTTP cache: static assets are served with max-age, so a
+      // plain addAll() would keep an outdated waiting page forever.
+      await Promise.all(
+        PRECACHE.map(async (url) => {
+          try {
+            const response = await fetch(new Request(url, { cache: "reload" }));
+            if (response.ok) await cache.put(url, response);
+          } catch {
+            // A missing asset must not break the install.
+          }
+        }),
+      );
       await self.skipWaiting();
     })(),
   );

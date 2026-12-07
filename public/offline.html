@@ -60,7 +60,7 @@
   </head>
   <body>
     <main>
-      <img src="/litsnow-mark-192.png" alt="" onerror="this.style.display='none'" />
+      <img src="/litsnow-mark-192.png" alt="Litsnow" />
       <h1>Estem despertant el servidor</h1>
       <p>
         El pla gratuït de Render s'adorm quan no hi ha visites. La primera càrrega
@@ -70,35 +70,6 @@
       <button id="retry" type="button">Torna-ho a provar ara</button>
       <div id="status" aria-live="polite">S'està comprovant la connexió…</div>
     </main>
-    <script>
-      const status = document.getElementById("status");
-      const retry = document.getElementById("retry");
-      let attempts = 0;
-
-      retry.addEventListener("click", () => {
-        status.textContent = "Tornant a carregar…";
-        location.reload();
-      });
-
-      async function check() {
-        attempts += 1;
-        try {
-          const response = await fetch("/api/health", { cache: "no-store" });
-          if (response.ok) {
-            status.textContent = "Ja hi és. Carregant Litsnow…";
-            location.reload();
-            return;
-          }
-        } catch {
-          // Still unreachable; keep waiting.
-        }
-        if (attempts >= 20) {
-          status.textContent = "Està trigant més del normal. Pots tornar-ho a provar manualment.";
-        }
-        setTimeout(check, 3000);
-      }
-
-      setTimeout(check, 1500);
-    </script>
+    <script src="/offline.js" defer></script>
   </body>
 </html>
