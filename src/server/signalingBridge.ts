@@ -16,7 +16,9 @@ type ClientMessage =
 function originAllowed(request: IncomingMessage): boolean {
   const origin = request.headers.origin;
   if (!origin) return process.env.NODE_ENV !== "production";
-  if (process.env.OPENNOW_ORIGIN) return origin === process.env.OPENNOW_ORIGIN;
+  // Render publishes the public origin itself, so a blueprint deployment needs no manual value.
+  const configuredOrigin = process.env.OPENNOW_ORIGIN ?? process.env.RENDER_EXTERNAL_URL;
+  if (configuredOrigin) return origin === configuredOrigin;
   const host = request.headers.host;
   return origin === `http://${host}` || origin === `https://${host}`;
 }

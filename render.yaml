@@ -1,0 +1,17 @@
+services:
+  - type: web
+    name: litsnow-web
+    runtime: node
+    plan: free
+    region: frankfurt
+    nodeVersion: "22.14.0"
+    buildCommand: npm install --include=dev && npm run build
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: SESSION_SECRET
+        generateValue: true
+      - key: OPENNOW_DATA_DIR
+        value: /tmp/opennow-data

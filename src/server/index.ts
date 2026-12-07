@@ -1,4 +1,5 @@
 import { createServer } from "node:http";
+import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import express from "express";
 
@@ -42,7 +43,18 @@ attachSignalingBridge(server);
 if (process.env.NODE_ENV === "production") {
   const staticDir = resolve("dist");
   app.use(express.static(staticDir, { index: false, maxAge: "1h" }));
-  app.get("/{*path}", (_request, response) => response.sendFile(resolve(staticDir, "index.html")));
+  app.use(async (request, response, next) => {
+    if (request.method !== "GET") {
+      next();
+      return;
+    }
+    if (request.path.startsWith("/api/")) {
+      response.status(404).json({ error: "Not found." });
+      return;
+    }
+    // res.sendFile() answers 404 under Bun, so read the shell directly.
+    response.type("html").send(await readFile(resolve(staticDir, "index.html")));
+  });
 } else {
   const { createServer: createViteServer } = await import("vite");
   const vite = await createViteServer({ server: { middlewareMode: true }, appType: "spa" });
