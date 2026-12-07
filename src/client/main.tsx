@@ -9,6 +9,14 @@ import "./styles.css";
 
 installBrowserBridge();
 
+// The installed app gets a waiting screen while a cold server boots. Development
+// keeps the plain dev server so edits are never served from a cache.
+if (import.meta.env.PROD && "serviceWorker" in navigator) {
+  window.addEventListener("load", () => {
+    void navigator.serviceWorker.register("/sw.js").catch(() => {});
+  });
+}
+
 // Initialize log capture for the browser renderer.
 initLogCapture("renderer");
 void initializeLocale();

@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="ca">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#080a0d" />
+    <meta name="robots" content="noindex" />
+    <title>Litsnow s'està despertant</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        --bg: #080a0d;
+        --ink: #e9edf3;
+        --muted: #8b93a1;
+        --accent: #7cf5c4;
+        --card: #11151b;
+        --line: #1e242d;
+      }
+      * { box-sizing: border-box; }
+      html, body { height: 100%; margin: 0; }
+      body {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 24px;
+        background: radial-gradient(circle at 50% 0%, #131a22 0%, var(--bg) 60%);
+        color: var(--ink);
+        font-family: Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+        text-align: center;
+      }
+      main { max-width: 420px; width: 100%; }
+      img { width: 72px; height: 72px; margin-bottom: 24px; }
+      h1 { font-size: 22px; line-height: 1.25; margin: 0 0 12px; letter-spacing: -0.01em; }
+      p { margin: 0 0 10px; font-size: 14px; line-height: 1.55; color: var(--muted); }
+      .spinner {
+        width: 22px;
+        height: 22px;
+        margin: 28px auto 20px;
+        border: 2px solid var(--line);
+        border-top-color: var(--accent);
+        border-radius: 50%;
+        animation: spin 900ms linear infinite;
+      }
+      @keyframes spin { to { transform: rotate(360deg); } }
+      @media (prefers-reduced-motion: reduce) { .spinner { animation-duration: 3s; } }
+      button {
+        margin-top: 8px;
+        padding: 10px 18px;
+        border: 1px solid var(--line);
+        border-radius: 999px;
+        background: var(--card);
+        color: var(--ink);
+        font: inherit;
+        font-size: 14px;
+        cursor: pointer;
+      }
+      button:hover { border-color: var(--accent); }
+      #status { min-height: 1.55em; margin-top: 18px; font-size: 12px; color: var(--muted); }
+    </style>
+  </head>
+  <body>
+    <main>
+      <img src="/litsnow-mark-192.png" alt="" onerror="this.style.display='none'" />
+      <h1>Estem despertant el servidor</h1>
+      <p>
+        El pla gratuït de Render s'adorm quan no hi ha visites. La primera càrrega
+        després d'un temps pot trigar fins a un minut.
+      </p>
+      <div class="spinner" role="status" aria-label="Carregant"></div>
+      <button id="retry" type="button">Torna-ho a provar ara</button>
+      <div id="status" aria-live="polite">S'està comprovant la connexió…</div>
+    </main>
+    <script>
+      const status = document.getElementById("status");
+      const retry = document.getElementById("retry");
+      let attempts = 0;
+
+      retry.addEventListener("click", () => {
+        status.textContent = "Tornant a carregar…";
+        location.reload();
+      });
+
+      async function check() {
+        attempts += 1;
+        try {
+          const response = await fetch("/api/health", { cache: "no-store" });
+          if (response.ok) {
+            status.textContent = "Ja hi és. Carregant Litsnow…";
+            location.reload();
+            return;
+          }
+        } catch {
+          // Still unreachable; keep waiting.
+        }
+        if (attempts >= 20) {
+          status.textContent = "Està trigant més del normal. Pots tornar-ho a provar manualment.";
+        }
+        setTimeout(check, 3000);
+      }
+
+      setTimeout(check, 1500);
+    </script>
+  </body>
+</html>
