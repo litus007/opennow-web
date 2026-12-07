@@ -82,15 +82,6 @@ function normalizeLocale(locale: string): string {
   return trimmed.split("-")[0] || FALLBACK_LOCALE;
 }
 
-function getBrowserLocaleCandidates(): string[] {
-  const languages = Array.isArray(navigator.languages) && navigator.languages.length > 0
-    ? navigator.languages
-    : [navigator.language];
-  return languages
-    .filter((locale): locale is string => typeof locale === "string" && locale.trim().length > 0)
-    .map(normalizeLocale);
-}
-
 function getInitialLocale(): string {
   const stored = readStoredLocale();
   if (stored) return stored;
