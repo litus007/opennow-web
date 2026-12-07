@@ -5,6 +5,7 @@ import { ChevronDown, QrCode } from "lucide-react";
 import { AnimatePresence, m } from "motion/react";
 import type { AuthDeviceLoginChallenge, LoginProvider } from "@shared/gfn";
 import { useTranslation } from "../i18n";
+import { InstallAppButton } from "./InstallAppButton";
 import { LitsnowLogoMark } from "./LitsnowLogoMark";
 import { MotionSpinner } from "./MotionSpinner";
 import { dialogMotion, smoothEase } from "./MotionProvider";
@@ -113,6 +114,10 @@ export function LoginScreen({
           transition={{ duration: 18, repeat: Infinity, ease: "easeInOut" }}
         />
         <div className="login-bg-noise" />
+      </div>
+
+      <div className="login-install">
+        <InstallAppButton />
       </div>
 
       <m.div className="login-content" {...dialogMotion}>
