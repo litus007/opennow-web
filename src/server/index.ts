@@ -72,5 +72,5 @@ app.use((error: unknown, _request: express.Request, response: express.Response, 
 
 await cacheManager.initialize();
 server.listen(port, () => {
-  console.log(`OpenNOW Web is running at http://localhost:${port}`);
+  console.log(`Litsnow Web is running at http://localhost:${port}`);
 });

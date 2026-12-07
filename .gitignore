@@ -6,3 +6,6 @@ dist-server/
 .env.*
 !.env.example
 npm-debug.log*
+
+# Bun lockfile kept out: this project deploys with npm on Render.
+bun.lock

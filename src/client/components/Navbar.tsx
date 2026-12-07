@@ -3,7 +3,7 @@ import { House, Library, Settings, User, Timer, HardDrive, X, PlayCircle, Square
 import { useEffect, useRef, useState, type JSX } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "../i18n";
-import { OpenNowLogoMark } from "./OpenNowLogoMark";
+import { LitsnowLogoMark } from "./LitsnowLogoMark";
 import { MotionSpinner } from "./MotionSpinner";
 
 interface NavbarProps {
@@ -294,9 +294,9 @@ export function Navbar({
     <nav className={`navbar${controllerMode ? " navbar--controller" : ""}`}>
       <div className="navbar-left">
         <div className="navbar-brand">
-          <OpenNowLogoMark className="opennow-logo-mark" />
+          <LitsnowLogoMark className="litsnow-logo-mark" />
         </div>
-        <span className="navbar-logo-text">OpenNOW</span>
+        <span className="navbar-logo-text">Litsnow</span>
       </div>
 
       <div className="navbar-nav">

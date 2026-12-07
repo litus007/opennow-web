@@ -96,7 +96,7 @@ export function SettingsAudioSection({ settings, showAll, handleChange }: Settin
 
         if (!cancelled) {
           const message = err instanceof DOMException && err.name === "NotAllowedError"
-            ? "Microphone access was denied. Allow access for OpenNOW and try again."
+            ? "Microphone access was denied. Allow access for Litsnow and try again."
             : "Unable to access microphone devices right now.";
           setMicrophonePermissionError(message);
           setMicrophoneDevices([]);

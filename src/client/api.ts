@@ -197,7 +197,7 @@ const bridge: OpenNowApi = {
   },
   getLoginProviders: () => api("/api/providers"),
   getRegions: () => api("/api/regions"),
-  login: async () => { throw new Error("OpenNOW Web uses QR-code sign in."); },
+  login: async () => { throw new Error("Litsnow Web uses QR-code sign in."); },
   startDeviceLogin: async (input) => {
     const challenge = await api<QrChallenge>("/api/auth/qr/start", { method: "POST", body: JSON.stringify(input) });
     return { ...challenge, deviceCode: challenge.attemptId } satisfies AuthDeviceLoginChallenge;
@@ -289,11 +289,11 @@ const bridge: OpenNowApi = {
   resetSettings: async () => { const settings = { ...WEB_DEFAULT_SETTINGS }; writeSettings(settings); return settings; },
   selectNativeStreamerExecutable: async () => null,
   getMicrophonePermission: async () => ({ platform: "linux", isMacOs: false, status: "not-applicable", granted: false, canRequest: true, shouldUseBrowserApi: true }),
-  exportLogs: async () => "OpenNOW Web logs are available in the browser developer console.",
+  exportLogs: async () => "Litsnow Web logs are available in the browser developer console.",
   pingRegions: pingRegionsInBrowser,
   saveScreenshot: async (input) => {
     const id = crypto.randomUUID();
-    const entry: ScreenshotEntry = { id, fileName: `${input.gameTitle ?? "OpenNOW"}-${Date.now()}.png`, filePath: id, createdAtMs: Date.now(), sizeBytes: input.dataUrl.length, dataUrl: input.dataUrl };
+    const entry: ScreenshotEntry = { id, fileName: `${input.gameTitle ?? "Litsnow"}-${Date.now()}.png`, filePath: id, createdAtMs: Date.now(), sizeBytes: input.dataUrl.length, dataUrl: input.dataUrl };
     screenshots.unshift(entry);
     return entry;
   },
@@ -305,7 +305,7 @@ const bridge: OpenNowApi = {
   openExternalUrl: async (url) => { const parsed = new URL(url); if (!["http:", "https:"].includes(parsed.protocol)) throw new Error("Unsupported external URL."); window.open(parsed.toString(), "_blank", "noopener,noreferrer"); },
   beginRecording: async (input) => { const recordingId = crypto.randomUUID(); recordingChunks.set(recordingId, { mimeType: input.mimeType, chunks: [] }); return { recordingId }; },
   sendRecordingChunk: async (input) => { recordingChunks.get(input.recordingId)?.chunks.push(input.chunk); },
-  finishRecording: async (input) => { const pending = recordingChunks.get(input.recordingId); if (!pending) throw new Error("Recording not found."); const blob = new Blob(pending.chunks, { type: pending.mimeType }); const entry: RecordingEntry = { id: input.recordingId, fileName: `${input.gameTitle ?? "OpenNOW"}-${Date.now()}.webm`, filePath: URL.createObjectURL(blob), createdAtMs: Date.now(), sizeBytes: blob.size, durationMs: input.durationMs, gameTitle: input.gameTitle, thumbnailDataUrl: input.thumbnailDataUrl }; recordings.unshift(entry); recordingChunks.delete(input.recordingId); return entry; },
+  finishRecording: async (input) => { const pending = recordingChunks.get(input.recordingId); if (!pending) throw new Error("Recording not found."); const blob = new Blob(pending.chunks, { type: pending.mimeType }); const entry: RecordingEntry = { id: input.recordingId, fileName: `${input.gameTitle ?? "Litsnow"}-${Date.now()}.webm`, filePath: URL.createObjectURL(blob), createdAtMs: Date.now(), sizeBytes: blob.size, durationMs: input.durationMs, gameTitle: input.gameTitle, thumbnailDataUrl: input.thumbnailDataUrl }; recordings.unshift(entry); recordingChunks.delete(input.recordingId); return entry; },
   abortRecording: async (input) => { recordingChunks.delete(input.recordingId); },
   listRecordings: async () => recordings,
   deleteRecording: async (input) => { const index = recordings.findIndex((item) => item.id === input.id); if (index >= 0) { URL.revokeObjectURL(recordings[index].filePath); recordings.splice(index, 1); } },
@@ -323,7 +323,7 @@ const bridge: OpenNowApi = {
   provisionZortosCommunityProxy: async () => { throw new Error("Community proxy provisioning is unavailable in the hosted web app."); },
   setDiscordActivity: async () => {},
   clearDiscordActivity: async () => {},
-  getReleaseHighlights: async (version = "0.5.1-web") => ({ version, title: `OpenNOW ${version}`, bodyMarkdown: "OpenNOW is now available in your browser.", source: "fallback" }),
+  getReleaseHighlights: async (version = "0.5.1-web") => ({ version, title: `Litsnow ${version}`, bodyMarkdown: "Litsnow is now available in your browser.", source: "fallback" }),
   ackReleaseHighlights: async () => {},
   onReleaseHighlightsShow: () => () => {},
 };

@@ -21,7 +21,7 @@ git push personal HEAD:main
 1. **New → Blueprint** i tria el repositori que acabes de pujar.
 2. Render llegeix `render.yaml` i proposa el servei `litsnow-web` (pla free,
    regió Frankfurt, health check `/api/health`). Aplica'l.
-3. `SESSION_SECRET` es genera sol·licitud a cada desplegament; no l'has de tocar.
+3. `SESSION_SECRET` la genera Render una sola vegada i la manté entre desplegaments; no l'has de tocar (si la canvies, tothom queda desconnectat).
 
 El pla free s'adorm al cap de 15 minuts sense visites i la primera petició
 després triga uns 30-60 segons a respondre. Si vols que no s'adormi, canvia

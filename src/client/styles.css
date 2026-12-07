@@ -224,23 +224,24 @@ body,
 }
 
 .navbar-brand {
-  width: 34px;
-  height: 22px;
+  width: 24px;
+  height: 24px;
   display: flex;
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
 }
 
-.opennow-logo-mark {
+.litsnow-logo-mark {
   display: block;
   width: 100%;
-  height: auto;
+  height: 100%;
+  object-fit: contain;
   pointer-events: none;
   user-select: none;
 }
 
-.navbar-brand .opennow-logo-mark {
+.navbar-brand .litsnow-logo-mark {
   filter: drop-shadow(0 2px 8px var(--accent-glow));
 }
 
@@ -1205,7 +1206,7 @@ body,
   background: #98e7b0;
 }
 
-.navbar--controller .navbar-brand .opennow-logo-mark {
+.navbar--controller .navbar-brand .litsnow-logo-mark {
   width: 26px;
   filter: none;
 }
@@ -1485,14 +1486,14 @@ body,
 }
 
 .login-brand-mark {
-  width: 48px;
-  height: 30px;
+  width: 32px;
+  height: 32px;
   display: flex;
   align-items: center;
   justify-content: center;
 }
 
-.login-brand-mark .opennow-logo-mark {
+.login-brand-mark .litsnow-logo-mark {
   filter: drop-shadow(0 4px 14px var(--accent-glow));
 }
 

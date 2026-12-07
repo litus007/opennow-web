@@ -5,7 +5,7 @@ import { ChevronDown, QrCode } from "lucide-react";
 import { AnimatePresence, m } from "motion/react";
 import type { AuthDeviceLoginChallenge, LoginProvider } from "@shared/gfn";
 import { useTranslation } from "../i18n";
-import { OpenNowLogoMark } from "./OpenNowLogoMark";
+import { LitsnowLogoMark } from "./LitsnowLogoMark";
 import { MotionSpinner } from "./MotionSpinner";
 import { dialogMotion, smoothEase } from "./MotionProvider";
 
@@ -119,9 +119,9 @@ export function LoginScreen({
         {/* Brand */}
         <div className="login-brand">
           <div className="login-brand-mark">
-            <OpenNowLogoMark className="opennow-logo-mark" />
+            <LitsnowLogoMark className="litsnow-logo-mark" />
           </div>
-          <span className="login-brand-name">OpenNOW</span>
+          <span className="login-brand-name">Litsnow</span>
         </div>
 
         {/* Card */}

@@ -38,7 +38,7 @@ export async function requestDeviceAuthorization(
     client_id: STEAM_DECK_CLIENT_ID,
     scope: SCOPES,
     device_id: deviceId,
-    display_name: "OpenNOW",
+    display_name: "Litsnow",
     idp_id: provider.idpId,
   });
 

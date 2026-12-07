@@ -243,11 +243,11 @@ export const microphoneModeOptions: Array<{ value: MicrophoneMode; label: string
 export function getMicrophonePermissionError(result: MicrophonePermissionResult): string {
   switch (result.status) {
     case "denied":
-      return "Microphone access was denied. Enable microphone access for OpenNOW in System Settings → Privacy & Security → Microphone.";
+      return "Microphone access was denied. Enable microphone access for Litsnow in System Settings → Privacy & Security → Microphone.";
     case "restricted":
-      return "Microphone access is restricted by macOS and cannot be enabled from OpenNOW.";
+      return "Microphone access is restricted by macOS and cannot be enabled from Litsnow.";
     case "unknown":
-      return "Unable to determine microphone permission status. Check macOS microphone privacy settings for OpenNOW.";
+      return "Unable to determine microphone permission status. Check macOS microphone privacy settings for Litsnow.";
     default:
       return "Microphone access is not available.";
   }

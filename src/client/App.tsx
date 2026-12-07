@@ -1645,7 +1645,7 @@ export function App(): JSX.Element {
   }, [persistRuntimeSnapshotNow]);
 
   // Argument-driven (direct) launches behave like a console frontend session:
-  // when the streamed session ends cleanly, close OpenNOW and return to the caller.
+  // when the streamed session ends cleanly, close Litsnow and return to the caller.
   const directLaunchSessionSeenRef = useRef(false);
   useEffect(() => {
     if (!directLaunchConsoleMode) return;
@@ -1655,7 +1655,7 @@ export function App(): JSX.Element {
     }
     if (!directLaunchSessionSeenRef.current) return;
     if (launchError) return; // Keep the app open so the failure stays visible.
-    console.log("[DirectLaunch] Session ended; quitting OpenNOW");
+    console.log("[DirectLaunch] Session ended; quitting Litsnow");
     handleExitApp();
   }, [directLaunchConsoleMode, streamStatus, launchError, handleExitApp]);
 

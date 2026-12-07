@@ -304,7 +304,7 @@ export const ERROR_MESSAGES: Map<number, ErrorMessageEntry> = new Map([
     {
       title: "GeForce NOW Unavailable in Your Region",
       description:
-        "GeForce NOW has restricted streaming in your region. This is not an OpenNOW issue — NVIDIA has blocked access from your location. You may need to use a VPN or check GeForce NOW's supported countries list.",
+        "GeForce NOW has restricted streaming in your region. This is not a Litsnow issue — NVIDIA has blocked access from your location. You may need to use a VPN or check GeForce NOW's supported countries list.",
     },
   ],
   [
