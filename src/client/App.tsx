@@ -2468,6 +2468,10 @@ export function App(): JSX.Element {
             console.log("[Recovery] Ignoring signaling disconnect during app shutdown");
             return;
           }
+          if (noVideoTimeoutRef.current) {
+            console.log("[Stream] Ignoring the disconnect caused by the missing-video timeout");
+            return;
+          }
           if (streamStatusRef.current !== "idle" && isExpectedNativeSessionClose(event.reason)) {
             handleExpectedNativeSessionClose(event.reason);
             return;
@@ -3569,11 +3573,13 @@ export function App(): JSX.Element {
   // loading screen says it and the session is released.
   useEffect(() => {
     if (streamStatus !== "connecting") return;
+    noVideoTimeoutRef.current = false;
     const timer = window.setTimeout(() => {
       if (!sessionRef.current) return;
       const stats = diagnosticsStore.getSnapshot();
       if (stats.framesDecoded > 0 || stats.nativeRendererActive) return;
       console.warn("[Stream] No video after the start timeout; reporting it instead of waiting forever");
+      noVideoTimeoutRef.current = true;
       const stuckSession = sessionRef.current;
       launchAbortRef.current = true;
       markExplicitSignalingShutdown();
@@ -3599,6 +3605,8 @@ export function App(): JSX.Element {
     streamStatus,
     t,
   ]);
+
+  const noVideoTimeoutRef = useRef(false);
 
   const handleDismissLaunchError = useCallback(async () => {
     setResumableFailedSession(null);

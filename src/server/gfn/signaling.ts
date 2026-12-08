@@ -207,6 +207,15 @@ export class GfnSignalingClient {
       return;
     }
 
+    const peerInfoShape = parsed.peer_info
+      ? ` peer_info=${JSON.stringify({ id: parsed.peer_info.id, name: parsed.peer_info.name, role: (parsed.peer_info as { peer_role?: unknown }).peer_role })}`
+      : "";
+    const keys = Object.keys(parsed).join(",");
+    console.log(`[Signaling] recv keys=${keys}${peerInfoShape}${parsed.error ? ` error=${parsed.error}` : ""}`);
+    if (keys !== "hb" && keys !== "ack") {
+      this.emit({ type: "log", message: `Signaling recv keys=${keys}${peerInfoShape}` });
+    }
+
     if (parsed.peer_info) {
       if (typeof parsed.peer_info.id === "number" && parsed.peer_info.name === this.peerName) {
         this.peerId = parsed.peer_info.id;
