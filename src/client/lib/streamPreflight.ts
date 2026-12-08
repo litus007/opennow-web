@@ -1,9 +1,10 @@
 /**
- * Pre-flight for streaming: a quick round-trip and download measurement from the
- * browser to our own server, turned into a recommended stream profile.
+ * Pre-flight for streaming: a quick round-trip and download measurement from
+ * the browser to our own server, plus the server's own latency towards NVIDIA,
+ * turned into a recommended stream profile.
  *
- * It measures our origin, not NVIDIA's edge, so the numbers are a rough proxy
- * for the link quality and the recommendation stays conservative.
+ * The browser can only time its hop to us, so the server measures the second
+ * half of the path and we apply the profile to the sum of both.
  */
 
 export type PreflightProfileId = "high" | "balanced" | "light" | "minimal";
@@ -16,7 +17,14 @@ export interface PreflightProfile {
 }
 
 export interface PreflightResult {
+  /** Browser → our server, median of a few samples. */
   rttMs: number | null;
+  /** Our server → NVIDIA, median of a few samples. */
+  nvidiaRttMs: number | null;
+  /** NVIDIA host the server probed, when known. */
+  nvidiaHost: string | null;
+  /** rttMs + nvidiaRttMs when both parts are known. */
+  pathRttMs: number | null;
   downMbps: number | null;
   profile: PreflightProfile;
 }
@@ -48,6 +56,21 @@ async function measureRtt(): Promise<number | null> {
   if (samples.length === 0) return null;
   samples.sort((left, right) => left - right);
   return Math.round(samples[Math.floor(samples.length / 2)]);
+}
+
+async function measureNvidiaRtt(regionUrl?: string): Promise<{ rttMs: number | null; host: string | null }> {
+  const query = regionUrl ? `?region=${encodeURIComponent(regionUrl)}` : "";
+  try {
+    const response = await fetch(`/api/preflight/nvidia${query}`, { cache: "no-store" });
+    if (!response.ok) return { rttMs: null, host: null };
+    const payload = await response.json() as { host?: string; rttMs?: number | null };
+    return {
+      rttMs: typeof payload.rttMs === "number" ? payload.rttMs : null,
+      host: typeof payload.host === "string" ? payload.host : null,
+    };
+  } catch {
+    return { rttMs: null, host: null };
+  }
 }
 
 function payloadUrl(): string {
@@ -88,18 +111,34 @@ async function measureBandwidth(): Promise<number | null> {
   return Math.round(Math.max(...samples) * 10) / 10;
 }
 
+/**
+ * Picks a profile from the full round trip when both hops are known, and from
+ * the browser hop alone when the server could not reach NVIDIA.
+ */
 export function recommendProfile(rttMs: number | null, downMbps: number | null): PreflightProfile {
   const rtt = rttMs ?? Number.POSITIVE_INFINITY;
   const bandwidth = downMbps ?? 0;
-  if (rtt <= 30 && bandwidth >= 40) return PREFLIGHT_PROFILES.high;
-  if (rtt <= 60 && bandwidth >= 15) return PREFLIGHT_PROFILES.balanced;
-  if (rtt <= 110 && bandwidth >= 8) return PREFLIGHT_PROFILES.light;
+  if (rtt <= 45 && bandwidth >= 40) return PREFLIGHT_PROFILES.high;
+  if (rtt <= 80 && bandwidth >= 15) return PREFLIGHT_PROFILES.balanced;
+  if (rtt <= 130 && bandwidth >= 8) return PREFLIGHT_PROFILES.light;
   return PREFLIGHT_PROFILES.minimal;
 }
 
-export async function measureConnection(): Promise<PreflightResult> {
-  const [rttMs, downMbps] = await Promise.all([measureRtt(), measureBandwidth()]);
-  return { rttMs, downMbps, profile: recommendProfile(rttMs, downMbps) };
+export async function measureConnection(regionUrl?: string): Promise<PreflightResult> {
+  const [rttMs, downMbps, nvidia] = await Promise.all([
+    measureRtt(),
+    measureBandwidth(),
+    measureNvidiaRtt(regionUrl),
+  ]);
+  const pathRttMs = rttMs !== null && nvidia.rttMs !== null ? rttMs + nvidia.rttMs : rttMs;
+  return {
+    rttMs,
+    nvidiaRttMs: nvidia.rttMs,
+    nvidiaHost: nvidia.host,
+    pathRttMs,
+    downMbps,
+    profile: recommendProfile(pathRttMs, downMbps),
+  };
 }
 
 export function formatResolution(resolution: string): string {

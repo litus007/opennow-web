@@ -614,6 +614,7 @@ export function SettingsStreamSection({
       </div>
       <div className="settings-rows">
         <StreamPreflightCard
+          regionUrl={settings.region}
           resolutionValues={selectableResolutionValues}
           currentResolution={settings.resolution}
           currentFps={settings.fps}

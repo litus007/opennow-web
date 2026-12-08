@@ -11,6 +11,7 @@ import {
 } from "../../../lib/streamPreflight";
 
 export interface StreamPreflightCardProps {
+  regionUrl?: string;
   resolutionValues: string[];
   currentResolution: string;
   currentFps: number;
@@ -19,6 +20,7 @@ export interface StreamPreflightCardProps {
 }
 
 export function StreamPreflightCard({
+  regionUrl,
   resolutionValues,
   currentResolution,
   currentFps,
@@ -34,7 +36,7 @@ export function StreamPreflightCard({
     setMeasuring(true);
     setApplied(false);
     try {
-      setResult(await measureConnection());
+      setResult(await measureConnection(regionUrl));
     } finally {
       setMeasuring(false);
     }
@@ -78,12 +80,26 @@ export function StreamPreflightCard({
                 <strong>{result.rttMs === null ? t("settings.preflight.unknown") : `${result.rttMs} ms`}</strong>
               </span>
               <span className="preflight-metric">
+                {t("settings.preflight.nvidiaLatency")}{" "}
+                <strong>
+                  {result.nvidiaRttMs === null ? t("settings.preflight.unknown") : `${result.nvidiaRttMs} ms`}
+                </strong>
+              </span>
+              <span className="preflight-metric preflight-metric--total">
+                {t("settings.preflight.pathLatency")}{" "}
+                <strong>{result.pathRttMs === null ? t("settings.preflight.unknown") : `~${result.pathRttMs} ms`}</strong>
+              </span>
+              <span className="preflight-metric">
                 {t("settings.preflight.bandwidth")}{" "}
                 <strong>
                   {result.downMbps === null ? t("settings.preflight.unknown") : `~${result.downMbps} Mbps`}
                 </strong>
               </span>
             </div>
+
+            {result.nvidiaHost && (
+              <span className="preflight-via">{t("settings.preflight.via", { host: result.nvidiaHost })}</span>
+            )}
 
             <div className="preflight-suggestion">
               <Sparkles size={14} />

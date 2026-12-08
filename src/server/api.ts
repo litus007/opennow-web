@@ -8,6 +8,7 @@ import { fetchPublicGamesUncached } from "./gfn/publicGames";
 import { claimSession, createSession, getActiveSessions, pollSession, reportSessionAd, stopSession } from "./gfn/cloudmatch";
 import { fetchSubscription } from "./gfn/subscription";
 import { getLoginProviders } from "./webAuth";
+import { measureNvidiaLatency } from "./preflight";
 import { getSession } from "./sessionStore";
 
 function asyncRoute(handler: (request: Request, response: Response) => Promise<void>) {
@@ -23,6 +24,12 @@ export function registerApi(app: Express): void {
 
   app.get("/api/providers", asyncRoute(async (_request, response) => {
     response.json(await getLoginProviders());
+  }));
+
+  app.get("/api/preflight/nvidia", asyncRoute(async (request, response) => {
+    response.setHeader("Cache-Control", "no-store");
+    const region = typeof request.query.region === "string" ? request.query.region : undefined;
+    response.json(await measureNvidiaLatency(region));
   }));
 
   app.get("/api/session", asyncRoute(async (request, response) => {
