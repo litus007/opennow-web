@@ -28,6 +28,7 @@ import {
   saveStoredRegionPingResults,
 } from "../../../utils/pingResultsStorage";
 import {
+  bestTotalPath,
   fastestRegion,
   loadStoredRegionLatencyScope,
   loadStoredRegionNvidiaLatency,
@@ -137,30 +138,48 @@ export function SettingsStreamSection({
     return () => onBlockingOverlayChange?.(false);
   }, [zortosCommunityProxyPromptVisible, onBlockingOverlayChange]);
 
-  const runPingTest = useCallback(async () => {
-    if (regions.length === 0) return;
-    setIsPinging(true);
-    try {
-      const results = await window.openNow.pingRegions(regions);
-      const pingMap = new Map<string, number | null>();
-      let bestUrl: string | null = null;
-      let bestPing = Infinity;
+  // Shared so a second caller waits for the sweep already running instead of
+  // starting another one.
+  const pingRunRef = useRef<Promise<Map<string, number | null>> | null>(null);
 
-      for (const result of results) {
-        pingMap.set(result.url, result.pingMs);
-        if (result.pingMs !== null && result.pingMs < bestPing) {
-          bestPing = result.pingMs;
-          bestUrl = result.url;
+  const runPingTest = useCallback(async (): Promise<Map<string, number | null>> => {
+    const inFlight = pingRunRef.current;
+    if (inFlight) return inFlight;
+    if (regions.length === 0) return new Map<string, number | null>();
+
+    const promise = (async () => {
+      setIsPinging(true);
+      try {
+        const results = await window.openNow.pingRegions(regions);
+        const pingMap = new Map<string, number | null>();
+        let bestUrl: string | null = null;
+        let bestPing = Infinity;
+
+        for (const result of results) {
+          pingMap.set(result.url, result.pingMs);
+          if (result.pingMs !== null && result.pingMs < bestPing) {
+            bestPing = result.pingMs;
+            bestUrl = result.url;
+          }
         }
-      }
 
-      setPingResults(pingMap);
-      setBestRegionUrl(bestUrl);
-      saveStoredRegionPingResults(pingMap);
-    } catch (err) {
-      console.error("Ping test failed:", err);
+        setPingResults(pingMap);
+        setBestRegionUrl(bestUrl);
+        saveStoredRegionPingResults(pingMap);
+        return pingMap;
+      } catch (err) {
+        console.error("Ping test failed:", err);
+        return new Map<string, number | null>();
+      } finally {
+        setIsPinging(false);
+      }
+    })();
+
+    pingRunRef.current = promise;
+    try {
+      return await promise;
     } finally {
-      setIsPinging(false);
+      pingRunRef.current = null;
     }
   }, [regions]);
 
@@ -168,8 +187,13 @@ export function SettingsStreamSection({
     if (regions.length === 0 || isMeasuringNvidia) return;
     setIsMeasuringNvidia(true);
     try {
+      // The cap follows the browser ping, so wait for a sweep that is missing
+      // instead of silently measuring in catalogue order.
+      const pings = regions.every((region) => pingResults.has(region.url))
+        ? pingResults
+        : await runPingTest();
       const run = await measureRegionNvidiaLatencies(regions, {
-        browserPingByUrl: pingResults,
+        browserPingByUrl: pings,
         onResult: (result) => {
           setNvidiaLatency((previous) => new Map(previous).set(result.url, result.rttMs));
         },
@@ -185,7 +209,7 @@ export function SettingsStreamSection({
     } finally {
       setIsMeasuringNvidia(false);
     }
-  }, [isMeasuringNvidia, pingResults, regions]);
+  }, [isMeasuringNvidia, pingResults, regions, runPingTest]);
 
   const fastestNvidia = useMemo(() => {
     const results: RegionNvidiaLatency[] = [...nvidiaLatency.entries()].map(([url, rttMs]) => ({
@@ -200,6 +224,16 @@ export function SettingsStreamSection({
     if (!fastestNvidia) return null;
     return regions.find((region) => region.url === fastestNvidia.url)?.name ?? fastestNvidia.url;
   }, [fastestNvidia, regions]);
+
+  const bestTotal = useMemo(
+    () => bestTotalPath(regions, pingResults, nvidiaLatency),
+    [nvidiaLatency, pingResults, regions],
+  );
+
+  const bestTotalName = useMemo(() => {
+    if (!bestTotal) return null;
+    return regions.find((region) => region.url === bestTotal.url)?.name ?? bestTotal.url;
+  }, [bestTotal, regions]);
 
   useEffect(() => {
     if (regions.length > 0 && pingResults.size > 0) {
@@ -592,7 +626,41 @@ export function SettingsStreamSection({
           </div>
 
           <div className="region-dropdown-list">
-            {fastestNvidiaName && fastestNvidia && (
+            {bestTotal && bestTotalName ? (
+              <div className="region-nvidia-summary">
+                <Server size={12} />
+                <span>
+                  {t("settings.region.bestTotal", {
+                    region: bestTotalName,
+                    ms: bestTotal.totalMs,
+                  })}
+                  {nvidiaScope?.truncated && (
+                    <span className="region-nvidia-scope">
+                      {t("settings.region.nvidiaPartial", {
+                        measured: nvidiaScope.measured,
+                        total: nvidiaScope.total,
+                      })}
+                    </span>
+                  )}
+                </span>
+                {settings.region !== bestTotal.url && (
+                  <button
+                    type="button"
+                    className="region-nvidia-apply"
+                    title={t("settings.region.totalPathHint", {
+                      ping: bestTotal.browserPingMs,
+                      hop: bestTotal.serverNvidiaMs,
+                    })}
+                    onClick={() => {
+                      handleChange("region", bestTotal.url);
+                      setRegionDropdownOpen(false);
+                    }}
+                  >
+                    {t("settings.region.useBestTotal")}
+                  </button>
+                )}
+              </div>
+            ) : fastestNvidiaName && fastestNvidia ? (
               <div className="region-nvidia-summary">
                 <Server size={12} />
                 <span>
@@ -610,7 +678,7 @@ export function SettingsStreamSection({
                   )}
                 </span>
               </div>
-            )}
+            ) : null}
             <button
               className={`region-dropdown-item ${!settings.region ? "active" : ""}`}
               onClick={() => {

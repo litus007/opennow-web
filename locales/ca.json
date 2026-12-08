@@ -598,6 +598,9 @@
       "nvidiaHint": "Temps del servidor de Litsnow fins a l'extrem d'NVIDIA d'aquesta regió; no és el ping del teu navegador.",
 
       "nvidiaBest": "Millor des del servidor: {{region}} · {{ms}} ms",
+    "bestTotal": "Millor camí total: {{region}} · {{ms}} ms",
+    "useBestTotal": "Tria-la",
+    "totalPathHint": "Ping del navegador {{ping}} ms + salt del servidor {{hop}} ms",
     "nvidiaPartial": "Només s'han mesurat les {{measured}} regions amb millor ping de {{total}}; no és el millor de totes.",
       "noRegionsMatch": "Cap regió no coincideix amb \"{{query}}\""
     },

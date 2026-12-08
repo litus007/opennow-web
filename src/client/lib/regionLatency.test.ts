@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { StreamRegion } from "@shared/gfn";
 
 import {
+  bestTotalPath,
   fastestRegion,
   loadStoredRegionLatencyScope,
   orderRegionsForMeasurement,
@@ -138,6 +139,39 @@ describe("measureRegionNvidiaLatencies", () => {
 
     expect(run.truncated).toBe(false);
     expect(run.scope).toEqual({ measured: 3, total: 3, truncated: false });
+  });
+});
+
+describe("bestTotalPath", () => {
+  function regions(count: number): StreamRegion[] {
+    return Array.from({ length: count }, (_, index) => ({
+      url: `https://region-${index}.nvidiagrid.net/`,
+      name: `Region ${index}`,
+    })) as unknown as StreamRegion[];
+  }
+
+  it("prefers the shortest combined path, not the shortest single hop", () => {
+    const list = regions(2);
+    const pings = new Map<string, number | null>([[list[0]!.url, 10], [list[1]!.url, 40]]);
+    const hops = new Map<string, number | null>([[list[0]!.url, 100], [list[1]!.url, 20]]);
+
+    const best = bestTotalPath(list, pings, hops);
+
+    expect(best).toEqual({
+      url: list[1]!.url,
+      browserPingMs: 40,
+      serverNvidiaMs: 20,
+      totalMs: 60,
+    });
+  });
+
+  it("ignores regions missing either half of the path", () => {
+    const list = regions(2);
+    const pings = new Map<string, number | null>([[list[0]!.url, null], [list[1]!.url, 30]]);
+    const hops = new Map<string, number | null>([[list[0]!.url, 5]]);
+
+    expect(bestTotalPath(list, pings, hops)).toBeNull();
+    expect(bestTotalPath([], pings, hops)).toBeNull();
   });
 });
 

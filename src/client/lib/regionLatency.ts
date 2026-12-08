@@ -147,6 +147,36 @@ export function fastestRegion(results: RegionNvidiaLatency[]): RegionNvidiaLaten
   return best && best.rttMs !== null ? best : null;
 }
 
+export interface TotalPathRegion {
+  url: string;
+  browserPingMs: number;
+  serverNvidiaMs: number;
+  totalMs: number;
+}
+
+/**
+ * The region that gives the shortest whole path: the browser's own hop plus our
+ * server's hop to NVIDIA. Comparing only one half can pick a region that the
+ * other half makes slow.
+ */
+export function bestTotalPath(
+  regions: StreamRegion[],
+  browserPingByUrl: Map<string, number | null>,
+  serverNvidiaByUrl: Map<string, number | null>,
+): TotalPathRegion | null {
+  let best: TotalPathRegion | null = null;
+  for (const region of regions) {
+    const browserPingMs = browserPingByUrl.get(region.url);
+    const serverNvidiaMs = serverNvidiaByUrl.get(region.url);
+    if (typeof browserPingMs !== "number" || typeof serverNvidiaMs !== "number") continue;
+    const totalMs = browserPingMs + serverNvidiaMs;
+    if (!best || totalMs < best.totalMs) {
+      best = { url: region.url, browserPingMs, serverNvidiaMs, totalMs };
+    }
+  }
+  return best;
+}
+
 export function loadStoredRegionNvidiaLatency(): Map<string, number | null> {
   try {
     const raw = window.sessionStorage.getItem(REGION_NVIDIA_LATENCY_STORAGE_KEY);
