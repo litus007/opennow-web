@@ -1516,12 +1516,12 @@ body,
 .login-brand {
   display: flex;
   align-items: center;
-  gap: 12px;
+  justify-content: center;
 }
 
 .login-brand-mark {
-  width: 32px;
-  height: 32px;
+  width: 64px;
+  height: 64px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1542,13 +1542,6 @@ body,
 
 @media (prefers-reduced-motion: reduce) {
   .login-brand-mark.is-loading .litsnow-logo-mark { animation-duration: 7s; }
-}
-
-.login-brand-name {
-  font-size: 1.4rem;
-  font-weight: 700;
-  color: var(--ink);
-  letter-spacing: 0.01em;
 }
 
 /* Login card */

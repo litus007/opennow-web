@@ -7,10 +7,13 @@
   var retry = document.getElementById("retry");
   var attempts = 0;
   var messages = [
-    "S'està comprovant la connexió…",
-    "El servidor s'ha adormit i s'està despertant…",
-    "Això pot trigar fins a un minut…",
-    "Encara hi som, gràcies per esperar…",
+    "Escalfant motors…",
+    "Carregant els jocs…",
+    "Col·locant cada píxel al seu lloc…",
+    "Buscant el comandament perdut…",
+    "Despertant la màquina d'arcade…",
+    "Preparant el catàleg…",
+    "Aquesta és la part avorrida, el joc ve de seguida…",
   ];
   var messageIndex = 0;
   var stopped = false;
@@ -27,7 +30,7 @@
     if (stopped || attempts >= 20) return;
     messageIndex = (messageIndex + 1) % messages.length;
     setStatus(messages[messageIndex]);
-  }, 6000);
+  }, 5500);
 
   retry.addEventListener("click", function () {
     stopped = true;
@@ -43,7 +46,7 @@
         if (response.ok) {
           stopped = true;
           window.clearInterval(rotation);
-          setStatus("Ja hi és. Carregant…");
+          setStatus("Ja hi som!");
           window.location.reload();
           return true;
         }
@@ -55,7 +58,7 @@
       .then(function (reloaded) {
         if (reloaded) return;
         if (attempts >= 20) {
-          status.textContent = "Està trigant més del normal. Pots tornar-ho a provar manualment.";
+          status.textContent = "Està trigant més del normal. Torna-ho a provar d'aquí a una estona.";
         }
         window.setTimeout(check, 3000);
       });

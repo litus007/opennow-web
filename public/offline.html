@@ -28,13 +28,13 @@
         font-family: Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
         text-align: center;
       }
-      main { max-width: 420px; width: 100%; }
+      main { max-width: 440px; width: 100%; }
 
       .logo {
         position: relative;
-        width: 96px;
-        height: 96px;
-        margin: 0 auto 28px;
+        width: 108px;
+        height: 108px;
+        margin: 0 auto 34px;
       }
       .logo img {
         display: block;
@@ -45,7 +45,7 @@
       .logo::after {
         content: "";
         position: absolute;
-        inset: -13px;
+        inset: -14px;
         border-radius: 50%;
         border: 2px solid rgba(124, 245, 196, 0.1);
         border-top-color: var(--accent);
@@ -57,28 +57,27 @@
       }
       @keyframes spin { to { transform: rotate(360deg); } }
 
-      h1 { font-size: 22px; line-height: 1.25; margin: 0 0 12px; letter-spacing: -0.01em; }
-      p { margin: 0 0 10px; font-size: 14px; line-height: 1.55; color: var(--muted); }
+      #status {
+        min-height: 2.6em;
+        margin: 0;
+        font-size: 17px;
+        line-height: 1.4;
+        color: var(--ink);
+        transition: opacity 220ms ease;
+      }
+      #status.is-fading { opacity: 0; }
       button {
-        margin-top: 20px;
+        margin-top: 26px;
         padding: 10px 18px;
         border: 1px solid var(--line);
         border-radius: 999px;
         background: var(--card);
-        color: var(--ink);
+        color: var(--muted);
         font: inherit;
-        font-size: 14px;
+        font-size: 13px;
         cursor: pointer;
       }
-      button:hover { border-color: var(--accent); }
-      #status {
-        min-height: 1.55em;
-        margin-top: 20px;
-        font-size: 12.5px;
-        color: var(--muted);
-        transition: opacity 220ms ease;
-      }
-      #status.is-fading { opacity: 0; }
+      button:hover { border-color: var(--accent); color: var(--ink); }
       @media (prefers-reduced-motion: reduce) {
         .logo img, .logo::after { animation-duration: 7s; }
         #status { transition: none; }
@@ -88,13 +87,8 @@
   <body>
     <main>
       <div class="logo"><img src="/litsnow-mark-192.png" alt="" /></div>
-      <h1>Estem despertant el servidor</h1>
-      <p>
-        El pla gratuït de Render s'adorm quan no hi ha visites. La primera càrrega
-        després d'un temps pot trigar fins a un minut.
-      </p>
-      <div id="status" role="status" aria-live="polite">S'està comprovant la connexió…</div>
-      <button id="retry" type="button">Torna-ho a provar ara</button>
+      <p id="status" role="status" aria-live="polite">Escalfant motors…</p>
+      <button id="retry" type="button">Torna-ho a provar</button>
     </main>
     <script src="/offline.js" defer></script>
   </body>
