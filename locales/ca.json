@@ -467,7 +467,8 @@
       "checking": "S'està comprovant…",
       "rerun": "Torna a comprovar",
       "allGood": "Tot a punt, no he trobat res estrany.",
-      "issues": "Hi ha {{count}} cosa a revisar. Et dic què pots fer.",
+      "issuesOne": "Hi ha 1 cosa a revisar. Et dic què pots fer.",
+      "issuesMany": "Hi ha {{count}} coses a revisar. Et dic què pots fer.",
       "status": {
         "ok": "Bé",
         "warn": "Atenció",

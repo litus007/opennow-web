@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import type { JSX } from "react";
 
 import { useTranslation } from "../../i18n";
@@ -48,14 +48,14 @@ export function MascotCorner(): JSX.Element | null {
     return () => window.clearInterval(interval);
   }, []);
 
-  const dismiss = useCallback((): void => {
+  const dismiss = (): void => {
     setHidden(true);
     try {
       window.localStorage.setItem(HIDDEN_KEY, "1");
     } catch {
       // Private mode: the tip just comes back next time.
     }
-  }, []);
+  };
 
   if (updateAvailable) {
     return (

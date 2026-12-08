@@ -106,7 +106,6 @@ import { useTranslation } from "./i18n";
 
 // UI Components
 import { LoginScreen } from "./components/LoginScreen";
-import { MascotCorner } from "./components/mascot/MascotCorner";
 import { Navbar } from "./components/Navbar";
 import { HomePage } from "./components/HomePage";
 import { LibraryPage } from "./components/LibraryPage";
@@ -3583,6 +3582,15 @@ export function App(): JSX.Element {
     }
   }, [currentPage]);
 
+  // The mascot lives outside this component (main.tsx) so it mounts once; it
+  // steps aside while a stream is on screen.
+  useEffect(() => {
+    document.documentElement.dataset.streaming = streamStatus === "idle" ? "false" : "true";
+    return () => {
+      delete document.documentElement.dataset.streaming;
+    };
+  }, [streamStatus]);
+
   const mainPage: AppPage = currentPage === "settings" ? pageBeforeSettings : currentPage;
 
   // Show login screen if not authenticated
@@ -3609,7 +3617,6 @@ export function App(): JSX.Element {
             onDismiss={handleDismissReleaseHighlights}
           />
         )}
-        <MascotCorner />
       </>
     );
   }
@@ -3916,7 +3923,6 @@ export function App(): JSX.Element {
           onDismiss={handleDismissReleaseHighlights}
         />
       )}
-      {streamStatus === "idle" && <MascotCorner />}
     </div>
   );
 }

@@ -4,8 +4,8 @@
  * offer a fix, instead of leaving the user with a blank screen.
  */
 
-export type CheckStatus = "ok" | "warn" | "fail";
-export type SelfCheckAction = "reload" | "clearCaches" | "microphone";
+type CheckStatus = "ok" | "warn" | "fail";
+type SelfCheckAction = "reload" | "clearCaches" | "microphone";
 
 export type SelfCheckId =
   | "server"
@@ -37,7 +37,7 @@ async function fetchWithTimeout(url: string, timeoutMs = TIMEOUT_MS): Promise<Re
 }
 
 /** Path of the JavaScript bundle this page is actually running. */
-export function currentBundlePath(): string | null {
+function currentBundlePath(): string | null {
   const script = document.querySelector<HTMLScriptElement>('script[type="module"][src*="assets/"]');
   if (!script) return null;
   try {

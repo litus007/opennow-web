@@ -36,7 +36,6 @@ export function SettingsDiagnosticsSection({ showAll }: SettingsDiagnosticsSecti
   const { t } = useTranslation();
   const [results, setResults] = useState<SelfCheckResult[] | null>(null);
   const [running, setRunning] = useState(false);
-  const [runningAction, setRunningAction] = useState<string | null>(null);
 
   const run = useCallback(async (): Promise<void> => {
     setRunning(true);
@@ -53,21 +52,17 @@ export function SettingsDiagnosticsSection({ showAll }: SettingsDiagnosticsSecti
 
   const handleAction = useCallback(
     async (result: SelfCheckResult): Promise<void> => {
-      if (!result.action) return;
-      setRunningAction(result.action);
-      try {
-        if (result.action === "reload") {
-          window.location.reload();
-          return;
-        }
-        if (result.action === "clearCaches") {
-          await clearCachesAndReload();
-          return;
-        }
+      if (result.action === "reload") {
+        window.location.reload();
+        return;
+      }
+      if (result.action === "clearCaches") {
+        await clearCachesAndReload();
+        return;
+      }
+      if (result.action === "microphone") {
         await requestMicrophonePermission();
         await run();
-      } finally {
-        setRunningAction(null);
       }
     },
     [run],
@@ -78,7 +73,9 @@ export function SettingsDiagnosticsSection({ showAll }: SettingsDiagnosticsSecti
     ? t("settings.diagnostics.checking")
     : problems.length === 0
       ? t("settings.diagnostics.allGood")
-      : t("settings.diagnostics.issues", { count: problems.length });
+      : problems.length === 1
+        ? t("settings.diagnostics.issuesOne")
+        : t("settings.diagnostics.issuesMany", { count: problems.length });
 
   return (
     <section className="settings-section">
@@ -116,7 +113,7 @@ export function SettingsDiagnosticsSection({ showAll }: SettingsDiagnosticsSecti
                 type="button"
                 className="selfcheck-action"
                 onClick={() => void handleAction(result)}
-                disabled={runningAction !== null}
+                disabled={running}
               >
                 {t(ACTION_LABEL_KEYS[result.action])}
               </button>

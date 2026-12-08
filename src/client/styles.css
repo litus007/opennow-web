@@ -10919,3 +10919,5 @@ button.game-card-store-chip.owned.active:hover {
 @media (prefers-reduced-motion: reduce) {
   .mascot-art, .mascot-eyes, .mascot-antenna-tip, .mascot-corner { animation: none; }
 }
+
+html[data-streaming="true"] .mascot-corner { display: none; }

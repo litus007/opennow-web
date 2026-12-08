@@ -467,7 +467,8 @@
       "checking": "Checking…",
       "rerun": "Run again",
       "allGood": "All good, nothing looks off.",
-      "issues": "{{count}} thing to look at. Here is what you can do.",
+      "issuesOne": "1 thing to look at. Here is what you can do.",
+      "issuesMany": "{{count}} things to look at. Here is what you can do.",
       "status": {
         "ok": "OK",
         "warn": "Watch out",
