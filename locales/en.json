@@ -583,6 +583,25 @@
       "syncUnknown": "Unknown",
       "recently": "recently"
     },
+    "preflight": {
+      "title": "Pre-flight",
+      "hint": "Measures your connection and suggests a stream profile.",
+      "measure": "Measure connection",
+      "measuring": "Measuring…",
+      "latency": "Latency",
+      "bandwidth": "Download",
+      "unknown": "no data",
+      "suggested": "I suggest {{profile}}: {{resolution}} · {{fps}} fps · {{bitrate}} Mbps",
+      "apply": "Apply this profile",
+      "applied": "Applied",
+      "resolutionUnavailable": "Your subscription does not offer {{resolution}}, so I pick the closest one you have.",
+      "profiles": {
+        "high": "high profile",
+        "balanced": "balanced profile",
+        "light": "light profile",
+        "minimal": "minimal profile"
+      }
+    },
     "video": {
       "title": "Video",
       "aspectRatio": "Aspect Ratio",

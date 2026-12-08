@@ -583,6 +583,25 @@
       "syncUnknown": "Desconegut",
       "recently": "fa poc"
     },
+    "preflight": {
+      "title": "Pre-vol",
+      "hint": "Mesura la teva connexió i et proposa un perfil d'emissió.",
+      "measure": "Mesura la connexió",
+      "measuring": "Mesurant…",
+      "latency": "Latència",
+      "bandwidth": "Baixada",
+      "unknown": "sense dades",
+      "suggested": "Et recomano {{profile}}: {{resolution}} · {{fps}} fps · {{bitrate}} Mbps",
+      "apply": "Aplica aquest perfil",
+      "applied": "Aplicat",
+      "resolutionUnavailable": "La teva subscripció no ofereix {{resolution}}; t'aplico la resolució més propera que sí que tens.",
+      "profiles": {
+        "high": "perfil alt",
+        "balanced": "perfil equilibrat",
+        "light": "perfil lleuger",
+        "minimal": "perfil mínim"
+      }
+    },
     "video": {
       "title": "Qualitat de l'emissió",
       "aspectRatio": "Relació d'aspecte",

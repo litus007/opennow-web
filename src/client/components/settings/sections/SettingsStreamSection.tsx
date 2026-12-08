@@ -19,6 +19,8 @@ import {
 } from "@shared/gfn";
 import { isZortosCommunityProxyUrl, ZORTOS_GITHUB_SPONSORS_URL } from "@shared/communityProxy";
 import { getCodecDecodeBadgeState, shouldShowLinuxHardwareCodecHint, type CodecTestResult } from "../../../lib/codecDiagnostics";
+import type { PreflightProfile } from "../../../lib/streamPreflight";
+import { StreamPreflightCard } from "./StreamPreflightCard";
 import { useTranslation } from "../../../i18n";
 import {
   clearStoredRegionPingResults,
@@ -210,6 +212,48 @@ export function SettingsStreamSection({
       handleChange("aspectRatio", aspectRatio);
     }
   }, [handleChange, settings.aspectRatio]);
+
+  const selectableResolutionValues = useMemo(
+    () => (useEntitledStreamOptions
+      ? resolutionGroups.flatMap((group) => group.resolutions.map((entry) => entry.value))
+      : STATIC_RESOLUTION_PRESETS.map((preset) => preset.value)),
+    [resolutionGroups, useEntitledStreamOptions],
+  );
+
+  const applyPreflightProfile = useCallback((profile: PreflightProfile): void => {
+    const targetHeight = Number(profile.resolution.split("x")[1] ?? 0);
+    const heightOf = (value: string): number => Number(value.split("x")[1] ?? 0);
+    const target = selectableResolutionValues.includes(profile.resolution)
+      ? profile.resolution
+      : [...selectableResolutionValues]
+          .filter((value) => heightOf(value) <= targetHeight)
+          .sort((left, right) => heightOf(right) - heightOf(left))[0]
+        ?? settings.resolution;
+
+    if (target !== settings.resolution) {
+      handleResolutionChange(target);
+    }
+
+    const fpsOptions = useEntitledStreamOptions
+      ? getFpsForResolution(effectiveEntitledResolutions, target)
+      : [];
+    const fps = fpsOptions.length > 0 ? Math.min(profile.fps, Math.max(...fpsOptions)) : profile.fps;
+    if (fps !== settings.fps) {
+      handleChange("fps", fps);
+    }
+    if (profile.maxBitrateMbps !== settings.maxBitrateMbps) {
+      handleChange("maxBitrateMbps", profile.maxBitrateMbps);
+    }
+  }, [
+    effectiveEntitledResolutions,
+    handleChange,
+    handleResolutionChange,
+    selectableResolutionValues,
+    settings.fps,
+    settings.maxBitrateMbps,
+    settings.resolution,
+    useEntitledStreamOptions,
+  ]);
 
   useEffect(() => {
     if (!useEntitledStreamOptions || !resolvedEntitledProfile) {
@@ -569,6 +613,14 @@ export function SettingsStreamSection({
         <h2>{t("settings.video.title")}</h2>
       </div>
       <div className="settings-rows">
+        <StreamPreflightCard
+          resolutionValues={selectableResolutionValues}
+          currentResolution={settings.resolution}
+          currentFps={settings.fps}
+          currentMaxBitrateMbps={settings.maxBitrateMbps}
+          onApply={applyPreflightProfile}
+        />
+
         {/* Resolution — grouped dropdown */}
         <div className="settings-row settings-row--column">
           <label className="settings-label settings-label--with-icon">

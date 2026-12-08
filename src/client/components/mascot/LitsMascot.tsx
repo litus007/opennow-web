@@ -1,4 +1,5 @@
 import { X } from "lucide-react";
+import { useId } from "react";
 import type { JSX, ReactNode } from "react";
 
 export interface LitsMascotProps {
@@ -22,11 +23,14 @@ export function LitsMascot({
   onDismiss,
   dismissLabel = "Tanca",
 }: LitsMascotProps): JSX.Element {
+  // Colons are legal in useId() but awkward inside url(#…), so strip them.
+  const gradientId = `mascot-body-${useId().replace(/:/g, "")}`;
+
   return (
     <div className={`mascot mascot--${tone}`}>
       <svg className="mascot-art" viewBox="0 0 96 96" aria-hidden="true">
         <defs>
-          <linearGradient id="lits-mascot-body" x1="0" y1="0" x2="1" y2="1">
+          <linearGradient id={gradientId} x1="0" y1="0" x2="1" y2="1">
             <stop offset="0%" stopColor="#a8ffdb" />
             <stop offset="100%" stopColor="#4fd79b" />
           </linearGradient>
@@ -37,7 +41,7 @@ export function LitsMascot({
         <path
           className="mascot-body"
           d="M48 10c19.5 0 33 12.6 33 31.5C81 61 67 74 48 74S15 61 15 41.5C15 22.6 28.5 10 48 10Z"
-          fill="url(#lits-mascot-body)"
+          fill={`url(#${gradientId})`}
         />
         <g className="mascot-eyes">
           <ellipse cx="37" cy="42" rx="4.6" ry="6" />
