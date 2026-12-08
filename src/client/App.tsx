@@ -2286,7 +2286,7 @@ export function App(): JSX.Element {
     };
 
     const unsubscribe = window.openNow.onSignalingEvent(async (event: MainToRendererSignalingEvent) => {
-      console.log(`[App] Signaling event: ${event.type}`, event.type === "offer" ? `(SDP ${event.sdp.length} chars)` : "", event.type === "remote-ice" ? event.candidate : "");
+      console.log(`[App] Signaling event: ${event.type}`, event.type === "offer" ? `(SDP ${event.sdp.length} chars)` : "", event.type === "remote-ice" ? event.candidate : "", event.type === "disconnected" ? `(reason: ${event.reason})` : "");
       try {
         if (event.type === "offer") {
           pendingControlledDisconnectsRef.current = 0;

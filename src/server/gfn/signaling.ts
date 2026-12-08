@@ -182,7 +182,7 @@ export class GfnSignalingClient {
         this.handleMessage(text);
       });
 
-      ws.on("close", (_code, reason) => {
+      ws.on("close", (code, reason) => {
         this.clearHeartbeat();
 
         if (!isCurrentSocket()) {
@@ -192,7 +192,8 @@ export class GfnSignalingClient {
         this.ws = null;
 
         const reasonText = typeof reason === "string" ? reason : reason.toString("utf8");
-        this.emit({ type: "disconnected", reason: reasonText || "socket closed" });
+        console.log(`[Signaling] socket closed code=${code} reason=${reasonText || "(none)"}`);
+        this.emit({ type: "disconnected", reason: reasonText || `socket closed (code ${code})` });
       });
     });
   }
