@@ -10730,3 +10730,192 @@ button.game-card-store-chip.owned.active:hover {
     opacity: 0;
   }
 }
+
+/* Companion mascot */
+.mascot {
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+}
+
+.mascot-art {
+  width: 72px;
+  height: 72px;
+  flex: 0 0 auto;
+  animation: mascot-float 4.5s ease-in-out infinite;
+}
+
+.mascot-shadow { fill: rgba(0, 0, 0, 0.35); }
+.mascot-antenna { stroke: color-mix(in srgb, var(--accent) 55%, transparent); stroke-width: 2; }
+.mascot-antenna-tip {
+  fill: var(--accent);
+  animation: mascot-antenna 2.6s ease-in-out infinite;
+}
+.mascot-eyes ellipse { fill: #08211a; }
+.mascot-eyes {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: mascot-blink 6.4s ease-in-out infinite;
+}
+.mascot-mouth {
+  stroke: #08211a;
+  stroke-width: 3;
+  fill: none;
+  stroke-linecap: round;
+}
+.mascot-cheek { fill: rgba(255, 255, 255, 0.38); }
+
+.mascot-bubble {
+  position: relative;
+  max-width: 268px;
+  padding: 10px 12px;
+  border-radius: 14px;
+  border: 1px solid color-mix(in srgb, var(--ink) 14%, transparent);
+  background: color-mix(in srgb, var(--bg-a) 88%, transparent);
+  backdrop-filter: blur(10px);
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.35);
+}
+
+.mascot-text {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--ink);
+}
+
+.mascot-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.mascot-action {
+  border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
+  border-radius: 999px;
+  padding: 5px 11px;
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+  color: var(--ink);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.mascot-action:hover { background: color-mix(in srgb, var(--accent) 30%, transparent); }
+
+.mascot-dismiss {
+  display: inline-flex;
+  margin-left: auto;
+  padding: 2px;
+  border: none;
+  background: none;
+  color: color-mix(in srgb, var(--ink) 55%, transparent);
+  cursor: pointer;
+}
+
+.mascot--alert .mascot-bubble { border-color: color-mix(in srgb, #f5c05c 55%, transparent); }
+
+.mascot-corner {
+  position: fixed;
+  right: 18px;
+  bottom: 18px;
+  z-index: 40;
+  animation: mascot-in 320ms ease-out;
+}
+
+@keyframes mascot-float {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-5px); }
+}
+@keyframes mascot-blink {
+  0%, 92%, 100% { transform: scaleY(1); }
+  95% { transform: scaleY(0.12); }
+}
+@keyframes mascot-antenna {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.35; }
+}
+@keyframes mascot-in {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: none; }
+}
+
+@media (max-width: 720px) {
+  .mascot-corner .mascot-bubble { max-width: 200px; }
+}
+
+/* Self checks */
+.diagnostics-mascot { margin: 6px 0 16px; }
+
+.settings-section-header .settings-export-logs-btn { margin-left: auto; }
+
+.selfcheck-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 0;
+  border-bottom: 1px solid color-mix(in srgb, var(--ink) 8%, transparent);
+}
+
+.selfcheck-row:last-child { border-bottom: none; }
+
+.selfcheck-dot {
+  width: 9px;
+  height: 9px;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 8px color-mix(in srgb, var(--accent) 60%, transparent);
+}
+
+.selfcheck-row--warn .selfcheck-dot { background: #f5c05c; box-shadow: 0 0 8px rgba(245, 192, 92, 0.55); }
+.selfcheck-row--fail .selfcheck-dot { background: #f2685f; box-shadow: 0 0 8px rgba(242, 104, 95, 0.55); }
+
+.selfcheck-main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.selfcheck-label { font-size: 13px; color: var(--ink); }
+
+.selfcheck-detail {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11.5px;
+  color: color-mix(in srgb, var(--ink) 55%, transparent);
+  word-break: break-word;
+}
+
+.selfcheck-state {
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: color-mix(in srgb, var(--ink) 55%, transparent);
+}
+
+.selfcheck-state--warn { color: #f5c05c; }
+.selfcheck-state--fail { color: #f2685f; }
+
+.selfcheck-action {
+  padding: 5px 10px;
+  border: 1px solid color-mix(in srgb, var(--accent) 40%, transparent);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  color: var(--ink);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.selfcheck-action:hover { background: color-mix(in srgb, var(--accent) 26%, transparent); }
+.selfcheck-action:disabled { opacity: 0.5; cursor: default; }
+
+.is-spinning { animation: selfcheck-spin 900ms linear infinite; }
+@keyframes selfcheck-spin { to { transform: rotate(360deg); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .mascot-art, .mascot-eyes, .mascot-antenna-tip, .mascot-corner { animation: none; }
+}

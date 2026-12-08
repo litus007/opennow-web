@@ -19,6 +19,7 @@ import { SettingsNav } from "./settings/SettingsNav";
 import { SettingsAccountSection } from "./settings/sections/SettingsAccountSection";
 import { SettingsAboutSection } from "./settings/sections/SettingsAboutSection";
 import { SettingsAudioSection } from "./settings/sections/SettingsAudioSection";
+import { SettingsDiagnosticsSection } from "./settings/sections/SettingsDiagnosticsSection";
 import { SettingsGameSection } from "./settings/sections/SettingsGameSection";
 import { SettingsInputSection } from "./settings/sections/SettingsInputSection";
 import { SettingsInterfaceSection } from "./settings/sections/SettingsInterfaceSection";
@@ -175,9 +176,11 @@ export function SettingsPage({
   const showAudio = showAll ? scopeMatchesSearch("audio") : activeSection === "audio";
   const showInput = showAll ? scopeMatchesSearch("input") : activeSection === "input";
   const showInterface = showAll ? scopeMatchesSearch("interface") : activeSection === "interface";
+  const showDiagnostics = showAll ? scopeMatchesSearch("diagnostics") : activeSection === "diagnostics";
   const showAbout = showAll ? scopeMatchesSearch("about") : activeSection === "about";
   const showThanks = showAll ? scopeMatchesSearch("thanks") : activeSection === "thanks";
-  const hasAnySearchMatches = showAccount || showStream || showGame || showAudio || showInput || showInterface || showAbout || showThanks;
+  const hasAnySearchMatches =
+    showAccount || showStream || showGame || showAudio || showInput || showInterface || showDiagnostics || showAbout || showThanks;
   const shouldRenderSettingsSections = showAll || activeSection !== "thanks";
 
   useEffect(() => {
@@ -295,6 +298,7 @@ export function SettingsPage({
                       onSaved={markSaved}
                     />
                   )}
+                  {showDiagnostics && <SettingsDiagnosticsSection showAll={showAll} />}
                   {showAbout && (
                     <SettingsAboutSection
                       showAll={showAll}

@@ -463,6 +463,31 @@
     "saved": "Desat",
     "searchPlaceholder": "Cerca a la configuració...",
     "noMatches": "Cap paràmetre no coincideix amb \"{{query}}\".",
+    "diagnostics": {
+      "checking": "S'està comprovant…",
+      "rerun": "Torna a comprovar",
+      "allGood": "Tot a punt, no he trobat res estrany.",
+      "issues": "Hi ha {{count}} cosa a revisar. Et dic què pots fer.",
+      "status": {
+        "ok": "Bé",
+        "warn": "Atenció",
+        "fail": "Problema"
+      },
+      "checks": {
+        "server": "Servidor",
+        "update": "Versió de l'app",
+        "serviceWorker": "Còpia fora de línia",
+        "webrtc": "Vídeo WebRTC",
+        "microphone": "Micròfon",
+        "storage": "Emmagatzematge",
+        "install": "Instal·lació"
+      },
+      "actions": {
+        "reload": "Recarrega",
+        "clearCaches": "Neteja i recarrega",
+        "microphone": "Demana permís"
+      }
+    },
     "sections": {
       "account": "Compte",
       "stream": "Emissió",
@@ -471,6 +496,7 @@
       "audio": "Àudio",
       "input": "Entrada",
       "interface": "Interfície",
+      "diagnostics": "Diagnòstic",
       "about": "Quant a",
       "thanks": "Agraïments"
     },
@@ -840,6 +866,14 @@
       "noContributors": "Ara mateix no s'ha pogut mostrar cap col·laborador.",
       "noSupporters": "Ara mateix no s'ha pogut mostrar cap suport."
     }
+  },
+  "mascot": {
+    "updateAvailable": "Hi ha una versió nova de Litsnow. Recarrega i la tindràs.",
+    "reload": "Recarrega",
+    "tipInstall": "Pots instal·lar Litsnow com una app: busca la píndola «Instal·la l'aplicació».",
+    "tipQr": "Per entrar, endolla el mòbil amb el codi QR: no cal cap contrasenya.",
+    "tipDiagnostics": "Si alguna cosa no rutlla, a Ajustos → Diagnòstic et dic què passa i com arreglar-ho.",
+    "tipSettings": "A Ajustos pots canviar la qualitat del vídeo, el micròfon i els comandaments."
   },
   "navbar": {
     "subscriptionDetails": "Detalls de la subscripció",

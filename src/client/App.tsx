@@ -106,6 +106,7 @@ import { useTranslation } from "./i18n";
 
 // UI Components
 import { LoginScreen } from "./components/LoginScreen";
+import { MascotCorner } from "./components/mascot/MascotCorner";
 import { Navbar } from "./components/Navbar";
 import { HomePage } from "./components/HomePage";
 import { LibraryPage } from "./components/LibraryPage";
@@ -3608,6 +3609,7 @@ export function App(): JSX.Element {
             onDismiss={handleDismissReleaseHighlights}
           />
         )}
+        <MascotCorner />
       </>
     );
   }
@@ -3914,6 +3916,7 @@ export function App(): JSX.Element {
           onDismiss={handleDismissReleaseHighlights}
         />
       )}
+      {streamStatus === "idle" && <MascotCorner />}
     </div>
   );
 }

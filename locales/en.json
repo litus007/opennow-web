@@ -463,6 +463,31 @@
     "saved": "Saved",
     "searchPlaceholder": "Search settings...",
     "noMatches": "No settings matched \"{{query}}\".",
+    "diagnostics": {
+      "checking": "Checking…",
+      "rerun": "Run again",
+      "allGood": "All good, nothing looks off.",
+      "issues": "{{count}} thing to look at. Here is what you can do.",
+      "status": {
+        "ok": "OK",
+        "warn": "Watch out",
+        "fail": "Problem"
+      },
+      "checks": {
+        "server": "Server",
+        "update": "App version",
+        "serviceWorker": "Offline copy",
+        "webrtc": "WebRTC video",
+        "microphone": "Microphone",
+        "storage": "Storage",
+        "install": "Installation"
+      },
+      "actions": {
+        "reload": "Reload",
+        "clearCaches": "Clear and reload",
+        "microphone": "Ask for permission"
+      }
+    },
     "sections": {
       "account": "Account",
       "stream": "Stream",
@@ -471,6 +496,7 @@
       "audio": "Audio",
       "input": "Input",
       "interface": "Interface",
+      "diagnostics": "Diagnostics",
       "about": "About",
       "thanks": "Thanks"
     },
@@ -840,6 +866,14 @@
       "noContributors": "No contributors could be shown right now.",
       "noSupporters": "No supporters could be shown right now."
     }
+  },
+  "mascot": {
+    "updateAvailable": "There is a newer Litsnow build. Reload to pick it up.",
+    "reload": "Reload",
+    "tipInstall": "You can install Litsnow as an app: look for the “Install app” pill.",
+    "tipQr": "To sign in, pair your phone with the QR code: no password needed.",
+    "tipDiagnostics": "If something misbehaves, Settings → Diagnostics explains what it is and how to fix it.",
+    "tipSettings": "Settings lets you change video quality, microphone and controllers."
   },
   "navbar": {
     "subscriptionDetails": "Subscription details",
