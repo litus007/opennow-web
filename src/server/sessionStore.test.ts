@@ -37,7 +37,37 @@ const {
   mintSessionId,
   createMemorySessionPersistence,
   createFileSessionPersistence,
+  createRedisSessionPersistence,
 } = sessionInternals;
+
+/** Minimal Redis REST stand-in: enough of GET/SET/DEL to exercise the store. */
+function fakeRedisEndpoint(): { data: Map<string, string>; commands: string[][]; fail: { value: boolean } } {
+  const data = new Map<string, string>();
+  const commands: string[][] = [];
+  const fail = { value: false };
+  vi.stubGlobal("fetch", async (_url: string, init: RequestInit) => {
+    if (fail.value) throw new Error("network down");
+    const args = JSON.parse(String(init.body)) as string[];
+    commands.push(args);
+    const name = args[0];
+    let result: unknown = null;
+    if (name === "SET") {
+      data.set(args[1]!, args[2]!);
+      result = "OK";
+    } else if (name === "GET") {
+      result = data.get(args[1]!) ?? null;
+    } else if (name === "DEL") {
+      result = data.delete(args[1]!) ? 1 : 0;
+    } else {
+      throw new Error(`Unsupported command ${name}`);
+    }
+    return new Response(JSON.stringify({ result }), {
+      status: 200,
+      headers: { "Content-Type": "application/json" },
+    });
+  });
+  return { data, commands, fail };
+}
 
 describe("signed session id", () => {
   it("round-trips a minted id and gives every visitor their own", () => {
@@ -64,45 +94,46 @@ describe("signed session id", () => {
 });
 
 describe("server-side session store", () => {
-  it("keeps the tokens out of the cookie, however large the profile is", () => {
+  it("keeps the tokens out of the cookie, however large the profile is", async () => {
     const store = createMemorySessionPersistence();
     const id = mintSessionId();
     const profile = snapshot("bulky-user", 60_000);
 
-    store.write(id, profile);
+    await store.write(id, profile);
 
     const cookie = signSessionId(id);
     expect(cookie.length).toBeLessThan(120);
     expect(cookie).not.toContain("access-bulky-user");
     expect(cookie).not.toContain("refresh-bulky-user");
-    expect(store.read(id)?.auth?.user.userId).toBe("bulky-user");
-    expect(store.read(id)?.activeSessionIds).toEqual(["stream-bulky-user"]);
+    expect((await store.read(id))?.auth?.user.userId).toBe("bulky-user");
+    expect((await store.read(id))?.activeSessionIds).toEqual(["stream-bulky-user"]);
   });
 
-  it("isolates profiles and stream ownership across many visitors", () => {
+  it("isolates profiles and stream ownership across many visitors", async () => {
     const store = createMemorySessionPersistence();
-    const ids = Array.from({ length: 200 }, (_, index) => {
+    const ids: string[] = [];
+    for (let index = 0; index < 200; index += 1) {
       const id = mintSessionId();
-      store.write(id, snapshot(`user-${index}`));
-      return id;
-    });
+      ids.push(id);
+      await store.write(id, snapshot(`user-${index}`));
+    }
 
-    ids.forEach((id, index) => {
-      expect(store.read(id)?.auth?.user.userId).toBe(`user-${index}`);
-      expect(store.read(id)?.activeSessionIds).toEqual([`stream-user-${index}`]);
-    });
+    for (const [index, id] of ids.entries()) {
+      expect((await store.read(id))?.auth?.user.userId).toBe(`user-${index}`);
+      expect((await store.read(id))?.activeSessionIds).toEqual([`stream-user-${index}`]);
+    }
   });
 
-  it("forgets a session once it expires", () => {
+  it("forgets a session once it expires", async () => {
     vi.useFakeTimers();
     try {
       const store = createMemorySessionPersistence();
       const id = mintSessionId();
-      store.write(id, snapshot("alice"));
-      expect(store.read(id)).not.toBeNull();
+      await store.write(id, snapshot("alice"));
+      expect(await store.read(id)).not.toBeNull();
 
       vi.advanceTimersByTime(31 * 24 * 60 * 60 * 1000);
-      expect(store.read(id)).toBeNull();
+      expect(await store.read(id)).toBeNull();
     } finally {
       vi.useRealTimers();
     }
@@ -125,41 +156,52 @@ function fakeResponse(): {
   return { response, cookies, cleared };
 }
 
-function runMiddleware(
+async function runMiddleware(
   middleware: ReturnType<typeof sessionInternals.createCookieSessionMiddleware>,
   cookie: string | undefined,
   response: Record<string, unknown>,
-): void {
-  middleware({ headers: cookie ? { cookie } : {} } as never, response as never, (() => {}) as never);
+): Promise<void> {
+  await (middleware as unknown as (
+    request: unknown,
+    response: unknown,
+    next: () => void,
+  ) => Promise<void>)({ headers: cookie ? { cookie } : {} }, response, () => {});
   (response.writeHead as () => unknown)(200, {});
+  // Persistence writes are kicked off from the headers hook, not awaited.
+  await new Promise((resolve) => setTimeout(resolve, 0));
 }
 
 describe("session middleware", () => {
-  it("sets exactly one signed id cookie and stores nothing for anonymous probes", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("sets exactly one signed id cookie and stores nothing for anonymous probes", async () => {
     const store = createMemorySessionPersistence();
     const middleware = sessionInternals.createCookieSessionMiddleware(store);
     const { response, cookies } = fakeResponse();
 
-    runMiddleware(middleware, undefined, response);
+    await runMiddleware(middleware, undefined, response);
 
     expect(cookies).toHaveLength(1);
     const [name, value] = cookies[0]!;
     expect(name).toBe("opennow_sid");
-    expect(verifySessionId(value)).not.toBeNull();
+    const id = verifySessionId(value);
+    expect(id).not.toBeNull();
     expect(value).not.toContain("=");
     expect(value.length).toBeLessThan(120);
     // Nothing worth keeping, so no record was created for the visitor.
-    expect(store.read(verifySessionId(value)!)).toBeNull();
+    expect(await store.read(id!)).toBeNull();
   });
 
-  it("serves the stored profile from an id cookie and keeps the same id", () => {
+  it("serves the stored profile from an id cookie and keeps the same id", async () => {
     const store = createMemorySessionPersistence();
     const id = mintSessionId();
-    store.write(id, snapshot("alice"));
+    await store.write(id, snapshot("alice"));
     const middleware = sessionInternals.createCookieSessionMiddleware(store);
     const { response, cookies } = fakeResponse();
 
-    runMiddleware(middleware, `opennow_sid=${signSessionId(id)}`, response);
+    await runMiddleware(middleware, `opennow_sid=${signSessionId(id)}`, response);
 
     const locals = response.locals as { openNowSession?: { publicSession(): { user: { userId: string } } | null } };
     expect(locals.openNowSession?.publicSession()?.user.userId).toBe("alice");
@@ -167,44 +209,60 @@ describe("session middleware", () => {
     expect(cookies).toHaveLength(0);
   });
 
-  it("drops the legacy cookie-carried session cookies", () => {
+  it("drops the legacy cookie-carried session cookies", async () => {
     const store = createMemorySessionPersistence();
     const middleware = sessionInternals.createCookieSessionMiddleware(store);
     const { response, cleared } = fakeResponse();
 
-    runMiddleware(middleware, "opennow_state_0=abcd; opennow_state_1=efgh", response);
+    await runMiddleware(middleware, "opennow_state_0=abcd; opennow_state_1=efgh", response);
 
     expect(cleared).toEqual(["opennow_state_0", "opennow_state_1"]);
+  });
+
+  it("writes a changed profile back to the remote store after the response", async () => {
+    fakeRedisEndpoint();
+    const store = createRedisSessionPersistence({ url: "https://redis.example", token: "token" });
+    const middleware = sessionInternals.createCookieSessionMiddleware(store);
+    const id = mintSessionId();
+    const { response, cookies } = fakeResponse();
+
+    await runMiddleware(middleware, `opennow_sid=${signSessionId(id)}`, response);
+    const locals = response.locals as {
+      openNowSession?: { addActiveSession(sessionId: string): void };
+    };
+    locals.openNowSession?.addActiveSession("stream-remote");
+    // The handler has already registered its headers hook, so run it again the
+    // way Express does when the route finally answers.
+    (response.writeHead as () => unknown)(200, {});
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(cookies).toHaveLength(0);
+    expect((await store.read(id))?.activeSessionIds).toEqual(["stream-remote"]);
   });
 });
 
 describe("file-backed sessions", () => {
-  const directories: string[] = [];
-
   afterEach(() => {
     vi.restoreAllMocks();
-    directories.length = 0;
   });
 
   function temporaryDirectory(): string {
-    const directory = mkdtempSync(join(tmpdir(), "litsnow-session-"));
-    directories.push(directory);
-    return directory;
+    return mkdtempSync(join(tmpdir(), "litsnow-session-"));
   }
 
-  it("survives a restart because the state lives on disk, not in the browser", () => {
+  it("survives a restart because the state lives on disk, not in the browser", async () => {
     const directory = temporaryDirectory();
     const id = mintSessionId();
 
-    createFileSessionPersistence(directory).write(id, snapshot("alice"));
+    await createFileSessionPersistence(directory).write(id, snapshot("alice"));
 
     // A second store instance is what a restarted server builds.
     const restarted = createFileSessionPersistence(directory);
-    expect(restarted.read(id)?.auth?.user.userId).toBe("alice");
+    expect((await restarted.read(id))?.auth?.user.userId).toBe("alice");
     expect(readdirSync(directory)).toContain(`${id}.json`);
   });
 
-  it("drops expired and unreadable records instead of failing a request", () => {
+  it("drops expired and unreadable records instead of failing a request", async () => {
     const directory = temporaryDirectory();
     const store = createFileSessionPersistence(directory);
     const expiredId = mintSessionId();
@@ -216,19 +274,90 @@ describe("file-backed sessions", () => {
     );
     writeFileSync(join(directory, `${brokenId}.json`), "{not json");
 
-    expect(store.read(expiredId)).toBeNull();
-    expect(store.read(brokenId)).toBeNull();
-    expect(store.read(mintSessionId())).toBeNull();
+    expect(await store.read(expiredId)).toBeNull();
+    expect(await store.read(brokenId)).toBeNull();
+    expect(await store.read(mintSessionId())).toBeNull();
   });
 
-  it("keeps serving sessions from memory when the directory is not writable", () => {
+  it("keeps serving sessions from memory when the directory is not writable", async () => {
     const directory = join(temporaryDirectory(), "nested", "\u0000invalid");
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     const store = createFileSessionPersistence(directory);
     const id = mintSessionId();
 
-    expect(() => store.write(id, snapshot("alice"))).not.toThrow();
-    expect(store.read(id)?.auth?.user.userId).toBe("alice");
+    await expect(store.write(id, snapshot("alice"))).resolves.toBeUndefined();
+    expect((await store.read(id))?.auth?.user.userId).toBe("alice");
     expect(warn).toHaveBeenCalled();
+  });
+});
+
+describe("redis-backed sessions", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  it("keeps a sign-in through a deploy: a brand-new process reads it back", async () => {
+    const endpoint = fakeRedisEndpoint();
+    const id = mintSessionId();
+
+    await createRedisSessionPersistence({ url: "https://redis.example/", token: "token" }).write(
+      id,
+      snapshot("alice"),
+    );
+
+    // Nothing from the first store is reused except the shared remote data.
+    const restarted = createRedisSessionPersistence({ url: "https://redis.example", token: "token" });
+    const stored = await restarted.read(id);
+
+    expect(stored?.auth?.user.userId).toBe("alice");
+    expect(stored?.activeSessionIds).toEqual(["stream-alice"]);
+    expect(endpoint.commands.some((args) => args[0] === "SET" && args[3] === "EX")).toBe(true);
+    expect(endpoint.commands.some((args) => args[0] === "GET")).toBe(true);
+  });
+
+  it("keeps the last profile in the process when the endpoint is unreachable", async () => {
+    const endpoint = fakeRedisEndpoint();
+    const store = createRedisSessionPersistence({ url: "https://redis.example", token: "token" });
+    const id = mintSessionId();
+
+    await store.write(id, snapshot("alice"));
+    endpoint.fail.value = true;
+
+    // The process still knows this visitor, so an outage does not sign them out.
+    expect((await store.read(id))?.auth?.user.userId).toBe("alice");
+    // A read for an id this process has never seen fails instead of guessing.
+    await expect(store.read(mintSessionId())).rejects.toThrow();
+  });
+
+  it("removes the remote record on logout", async () => {
+    const endpoint = fakeRedisEndpoint();
+    const store = createRedisSessionPersistence({ url: "https://redis.example", token: "token" });
+    const id = mintSessionId();
+
+    await store.write(id, snapshot("alice"));
+    await store.destroy(id);
+
+    const restarted = createRedisSessionPersistence({ url: "https://redis.example", token: "token" });
+    expect(await restarted.read(id)).toBeNull();
+    expect(endpoint.commands.some((args) => args[0] === "DEL")).toBe(true);
+  });
+
+  it("uses the remote store only when both Redis variables are set", async () => {
+    const previous = { ...process.env };
+    try {
+      process.env.LITSNOW_REDIS_REST_URL = "https://redis.example";
+      delete process.env.LITSNOW_REDIS_REST_TOKEN;
+      delete process.env.UPSTASH_REDIS_REST_URL;
+      delete process.env.UPSTASH_REDIS_REST_TOKEN;
+      const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+      expect(sessionInternals.sessionPersistenceFromEnv().location.startsWith("redis")).toBe(false);
+      expect(warn).toHaveBeenCalled();
+
+      process.env.LITSNOW_REDIS_REST_TOKEN = "token";
+      expect(sessionInternals.sessionPersistenceFromEnv().location).toContain("redis.example");
+    } finally {
+      process.env = previous;
+    }
   });
 });

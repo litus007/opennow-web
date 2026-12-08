@@ -14,3 +14,10 @@ services:
         generateValue: true
       - key: OPENNOW_DATA_DIR
         value: /tmp/opennow-data
+      # Render's own filesystem is thrown away on every deploy, so the sessions
+      # live in a small Redis REST database instead. Paste the two values from
+      # the Upstash dashboard when Render asks for them.
+      - key: LITSNOW_REDIS_REST_URL
+        sync: false
+      - key: LITSNOW_REDIS_REST_TOKEN
+        sync: false

@@ -39,9 +39,11 @@ interface StoredSession {
 export interface SessionPersistence {
   /** Where the sessions live, for the boot log and diagnostics. */
   readonly location: string;
-  read(id: string): WebAuthSessionSnapshot | null;
-  write(id: string, snapshot: WebAuthSessionSnapshot): void;
-  destroy(id: string): void;
+  /** True when the store outlives this process, so a deploy keeps everyone signed in. */
+  readonly durable: boolean;
+  read(id: string): Promise<WebAuthSessionSnapshot | null>;
+  write(id: string, snapshot: WebAuthSessionSnapshot): Promise<void>;
+  destroy(id: string): Promise<void>;
 }
 
 function isStoredSession(value: unknown): value is StoredSession {
@@ -62,7 +64,8 @@ export function createMemorySessionPersistence(location = "memory"): SessionPers
   const records = new Map<string, StoredSession>();
   return {
     location,
-    read(id) {
+    durable: false,
+    async read(id) {
       const record = records.get(id);
       if (!record) return null;
       if (record.expiresAt <= Date.now()) {
@@ -71,10 +74,10 @@ export function createMemorySessionPersistence(location = "memory"): SessionPers
       }
       return record.snapshot;
     },
-    write(id, snapshot) {
+    async write(id, snapshot) {
       records.set(id, { expiresAt: Date.now() + SESSION_TTL_MS, snapshot });
     },
-    destroy(id) {
+    async destroy(id) {
       records.delete(id);
     },
   };
@@ -141,7 +144,8 @@ export function createFileSessionPersistence(directory: string): SessionPersiste
 
   return {
     location: directory,
-    read(id) {
+    durable: true,
+    async read(id) {
       if (!ensureDirectory()) return fallback.read(id);
       let raw: string;
       try {
@@ -166,9 +170,9 @@ export function createFileSessionPersistence(directory: string): SessionPersiste
       }
       return record.snapshot;
     },
-    write(id, snapshot) {
+    async write(id, snapshot) {
       if (!ensureDirectory()) {
-        fallback.write(id, snapshot);
+        await fallback.write(id, snapshot);
         return;
       }
       const path = pathFor(id);
@@ -180,11 +184,11 @@ export function createFileSessionPersistence(directory: string): SessionPersiste
         renameSync(temporary, path);
       } catch (error) {
         degrade(error);
-        fallback.write(id, snapshot);
+        await fallback.write(id, snapshot);
       }
     },
-    destroy(id) {
-      fallback.destroy(id);
+    async destroy(id) {
+      await fallback.destroy(id);
       if (!ensureDirectory()) return;
       try {
         unlinkSync(pathFor(id));
@@ -195,11 +199,158 @@ export function createFileSessionPersistence(directory: string): SessionPersiste
   };
 }
 
+export interface RedisSessionOptions {
+  /** REST endpoint, e.g. https://eu1-xyz.upstash.io (no trailing slash needed). */
+  url: string;
+  /** Bearer token for the REST endpoint. */
+  token: string;
+  prefix?: string;
+  timeoutMs?: number;
+}
+
+/**
+ * Sessions in a Redis REST endpoint (Upstash and compatible providers). This is
+ * what keeps sign-ins alive on a host whose own filesystem is thrown away on
+ * every deploy and cold start: the state is a plain HTTP GET/SET, so no driver
+ * and no long-lived connection is needed.
+ *
+ * Writes are remembered in a small in-process cache so the very next request
+ * (and any request after a transient outage) still sees the session.
+ */
+export function createRedisSessionPersistence(options: RedisSessionOptions): SessionPersistence {
+  const endpoint = options.url.trim().replace(/\/+$/, "");
+  const prefix = options.prefix ?? "litsnow:session:";
+  const timeoutMs = options.timeoutMs ?? 5000;
+  const CACHE_LIMIT = 500;
+
+  const cache = new Map<string, StoredSession>();
+  const pending = new Map<string, Promise<void>>();
+
+  const command = async (args: Array<string | number>): Promise<unknown> => {
+    const response = await fetch(endpoint, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${options.token}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(args),
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+    if (!response.ok) throw new Error(`Redis REST answered ${response.status}`);
+    const payload = (await response.json()) as { result?: unknown; error?: string };
+    if (payload?.error) throw new Error(`Redis REST: ${payload.error}`);
+    return payload?.result ?? null;
+  };
+
+  const keyFor = (id: string): string => `${prefix}${id}`;
+
+  const remember = (id: string, record: StoredSession): void => {
+    cache.delete(id);
+    cache.set(id, record);
+    while (cache.size > CACHE_LIMIT) {
+      const oldest = cache.keys().next().value;
+      if (oldest === undefined) break;
+      cache.delete(oldest);
+    }
+  };
+
+  let host = endpoint;
+  try {
+    host = new URL(endpoint).host;
+  } catch {
+    // Keep the raw value for the log; the first request will show the error.
+  }
+
+  return {
+    location: `redis ${host}`,
+    durable: true,
+    async read(id) {
+      // A write from the request that just finished must not lose to this read.
+      const inFlight = pending.get(id);
+      if (inFlight) await inFlight;
+      const cached = cache.get(id);
+      if (cached) {
+        if (cached.expiresAt <= Date.now()) {
+          cache.delete(id);
+          return null;
+        }
+        return cached.snapshot;
+      }
+      const raw = await command(["GET", keyFor(id)]);
+      if (typeof raw !== "string") return null;
+      let record: unknown;
+      try {
+        record = JSON.parse(raw);
+      } catch {
+        return null;
+      }
+      if (!isStoredSession(record) || record.expiresAt <= Date.now()) return null;
+      remember(id, record);
+      return record.snapshot;
+    },
+    write(id, snapshot) {
+      const record: StoredSession = { expiresAt: Date.now() + SESSION_TTL_MS, snapshot };
+      remember(id, record);
+      const task = command([
+        "SET",
+        keyFor(id),
+        JSON.stringify(record),
+        "EX",
+        Math.round(SESSION_TTL_MS / 1000),
+      ])
+        .then(() => undefined)
+        .catch((error: unknown) => {
+          console.warn("[Session] Could not store the session remotely; keeping it in memory for now.", error);
+        });
+      pending.set(id, task);
+      void task.finally(() => {
+        if (pending.get(id) === task) pending.delete(id);
+      });
+      return task;
+    },
+    async destroy(id) {
+      cache.delete(id);
+      try {
+        await command(["DEL", keyFor(id)]);
+      } catch (error) {
+        console.warn("[Session] Could not delete the remote session; it expires on its own.", error);
+      }
+    },
+  };
+}
+
+function firstEnv(...names: string[]): string {
+  for (const name of names) {
+    const value = process.env[name]?.trim();
+    if (value) return value;
+  }
+  return "";
+}
+
 function sessionDirectory(): string {
   return process.env.LITSNOW_SESSION_DIR?.trim() || resolve(process.cwd(), ".sessions");
 }
 
-export const sessionPersistence: SessionPersistence = createFileSessionPersistence(sessionDirectory());
+/**
+ * Remote Redis when both variables are present, otherwise the local directory.
+ * Upstash's own variable names work too, so copying them from its dashboard is
+ * enough to make the deployed server keep sessions across deploys.
+ */
+export function sessionPersistenceFromEnv(): SessionPersistence {
+  const redisUrl = firstEnv("LITSNOW_REDIS_REST_URL", "UPSTASH_REDIS_REST_URL");
+  const redisToken = firstEnv("LITSNOW_REDIS_REST_TOKEN", "UPSTASH_REDIS_REST_TOKEN");
+  if (redisUrl && redisToken) {
+    return createRedisSessionPersistence({ url: redisUrl, token: redisToken });
+  }
+  if (redisUrl || redisToken) {
+    console.warn(
+      "[Session] Redis REST needs both LITSNOW_REDIS_REST_URL and LITSNOW_REDIS_REST_TOKEN. Using the local directory for now.",
+    );
+  }
+  return createFileSessionPersistence(sessionDirectory());
+}
+
+export const sessionPersistence: SessionPersistence = sessionPersistenceFromEnv();
 
 console.log(
   configuredSecret
@@ -207,9 +358,13 @@ console.log(
     : "[Session] No SESSION_SECRET in development; sign-ins end with this process.",
 );
 console.log(`[Session] Server-side sessions in ${sessionPersistence.location}.`);
-if (process.env.RENDER === "true" && !process.env.LITSNOW_SESSION_DIR) {
+if (!sessionPersistence.durable) {
+  console.warn("[Session] This store lives in memory only: every restart signs everyone out.");
+} else if (sessionPersistence.location.startsWith("redis")) {
+  console.log("[Session] Sessions are stored remotely and survive deploys, restarts and sleep.");
+} else if (process.env.RENDER === "true") {
   console.warn(
-    "[Session] No LITSNOW_SESSION_DIR on Render: this filesystem is ephemeral, so every deploy or wake-up signs everyone out. Mount a disk and point LITSNOW_SESSION_DIR at it.",
+    "[Session] This filesystem is ephemeral, so every deploy or wake-up signs everyone out unless the directory is a mounted disk. Set LITSNOW_REDIS_REST_URL/LITSNOW_REDIS_REST_TOKEN (or mount a disk and point LITSNOW_SESSION_DIR at it).",
   );
 }
 
@@ -266,37 +421,54 @@ function sessionCookieOptions() {
 
 export function createCookieSessionMiddleware(persistence: SessionPersistence): RequestHandler {
   return (request: Request, response: Response, next: NextFunction): void => {
-    const cookies = parseCookies(request.headers.cookie);
-    const presented = verifySessionId(cookies[SESSION_COOKIE]);
-    const id = presented ?? mintSessionId();
-    const snapshot = presented ? persistence.read(presented) : null;
-    const session = snapshot ? WebAuthSession.fromSnapshot(snapshot) : new WebAuthSession();
+    void (async () => {
+      const cookies = parseCookies(request.headers.cookie);
+      const presented = verifySessionId(cookies[SESSION_COOKIE]);
+      const id = presented ?? mintSessionId();
+      let snapshot: WebAuthSessionSnapshot | null = null;
+      // A store that cannot be read must never be overwritten with an empty
+      // profile: that would delete a working sign-in over a blip.
+      let storeUnreadable = false;
+      if (presented) {
+        try {
+          snapshot = await persistence.read(presented);
+        } catch (error) {
+          storeUnreadable = true;
+          console.warn("[Session] Could not read the stored session for this request.", error);
+        }
+      }
+      const session = snapshot ? WebAuthSession.fromSnapshot(snapshot) : new WebAuthSession();
 
-    response.locals.openNowSession = session;
-    response.locals.openNowSessionId = id;
-    response.locals.openNowSessionPersistence = persistence;
+      response.locals.openNowSession = session;
+      response.locals.openNowSessionId = id;
+      response.locals.openNowSessionPersistence = persistence;
 
-    onHeaders(response, () => {
-      if (session.isDirty()) {
-        const snapshotToStore = session.toSnapshot();
-        const empty =
-          !snapshotToStore.auth &&
-          snapshotToStore.attempts.length === 0 &&
-          snapshotToStore.activeSessionIds.length === 0;
-        // Anonymous visitors must not leave a record behind for every probe.
-        if (!empty) persistence.write(id, snapshotToStore);
-        session.markPersisted();
-      }
-      if (!presented) {
-        response.cookie(SESSION_COOKIE, signSessionId(id), sessionCookieOptions());
-      }
-      // Cookies from the old cookie-carried session go away with this response.
-      for (let index = 0; index < LEGACY_COOKIE_CHUNKS; index += 1) {
-        const name = `${LEGACY_COOKIE_PREFIX}${index}`;
-        if (cookies[name]) response.clearCookie(name, { path: COOKIE_PATH });
-      }
-    });
-    next();
+      onHeaders(response, () => {
+        if (!storeUnreadable && session.isDirty()) {
+          const snapshotToStore = session.toSnapshot();
+          const empty =
+            !snapshotToStore.auth &&
+            snapshotToStore.attempts.length === 0 &&
+            snapshotToStore.activeSessionIds.length === 0;
+          // Anonymous visitors must not leave a record behind for every probe.
+          if (!empty) {
+            session.markPersisted();
+            void persistence.write(id, snapshotToStore).catch((error: unknown) => {
+              console.warn("[Session] Could not store the session.", error);
+            });
+          }
+        }
+        if (!presented) {
+          response.cookie(SESSION_COOKIE, signSessionId(id), sessionCookieOptions());
+        }
+        // Cookies from the old cookie-carried session go away with this response.
+        for (let index = 0; index < LEGACY_COOKIE_CHUNKS; index += 1) {
+          const name = `${LEGACY_COOKIE_PREFIX}${index}`;
+          if (cookies[name]) response.clearCookie(name, { path: COOKIE_PATH });
+        }
+      });
+      next();
+    })().catch(next);
   };
 }
 
@@ -312,10 +484,10 @@ export function getSessionPersistence(response?: Response): SessionPersistence {
   return (response?.locals.openNowSessionPersistence as SessionPersistence | undefined) ?? sessionPersistence;
 }
 
-export function getExistingSession(request: Pick<IncomingMessage, "headers">): WebAuthSession | null {
+export async function getExistingSession(request: Pick<IncomingMessage, "headers">): Promise<WebAuthSession | null> {
   const id = verifySessionId(parseCookies(request.headers.cookie)[SESSION_COOKIE]);
   if (!id) return null;
-  const snapshot = sessionPersistence.read(id);
+  const snapshot = await sessionPersistence.read(id).catch(() => null);
   return snapshot ? WebAuthSession.fromSnapshot(snapshot) : null;
 }
 
@@ -329,4 +501,6 @@ export const sessionInternals = {
   createCookieSessionMiddleware,
   createMemorySessionPersistence,
   createFileSessionPersistence,
+  createRedisSessionPersistence,
+  sessionPersistenceFromEnv,
 };

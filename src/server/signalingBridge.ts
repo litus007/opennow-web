@@ -36,7 +36,9 @@ export function attachSignalingBridge(server: HttpServer): void {
   });
 
   wss.on("connection", (socket: WebSocket, request) => {
-    const browserSession = getExistingSession(request as never);
+    void (async () => {
+    // The session may live in a remote store now, so resolving it is async.
+    const browserSession = await getExistingSession(request as never);
     if (!browserSession) {
       socket.close(4401, "Authentication required");
       return;
@@ -76,6 +78,10 @@ export function attachSignalingBridge(server: HttpServer): void {
     socket.on("close", () => {
       unsubscribe?.();
       signaling?.disconnect();
+    });
+    })().catch((error: unknown) => {
+      console.warn("[Signaling] Session lookup failed for a new socket.", error);
+      socket.close(1011, "Session lookup failed");
     });
   });
 }
