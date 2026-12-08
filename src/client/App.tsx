@@ -322,6 +322,8 @@ export function App(): JSX.Element {
   const [isTerminatingNavbarSession, setIsTerminatingNavbarSession] = useState(false);
   const [launchError, setLaunchError] = useState<LaunchErrorState | null>(null);
   const [pollRetry, setPollRetry] = useState<{ attempt: number; max: number } | null>(null);
+  /** Session that was still queued when a launch failed, offered as a resume. */
+  const [resumableFailedSession, setResumableFailedSession] = useState<{ session: SessionInfo; game: GameInfo } | null>(null);
   const [settingsFocusSection, setSettingsFocusSection] = useState<SettingsSectionId | undefined>();
   const [pendingDirectLaunchRequest, setPendingDirectLaunchRequest] = useState<DirectLaunchRequest | null>(null);
   // Argument-driven launches always use the console (big picture) experience for this run,
@@ -2545,6 +2547,131 @@ export function App(): JSX.Element {
     return () => unsubscribe();
   }, [attemptSessionRecovery, diagnosticsStore, handleExpectedNativeSessionClose, markDiscordStreamStarted, nativeInputBridgeReady, refreshNavbarActiveSession, resetLaunchRuntime, scheduleStableRecoveryReset, settings, streamMicLevel, streamVolume, t]);
 
+  /**
+   * Polls a session until the rig is ready: keeps queue ads running, survives
+   * transient poll failures and reports progress through the loading screen.
+   * Shared by a fresh launch and by resuming a session that was still queued
+   * when the previous attempt failed.
+   */
+  const pollSessionUntilReady = useCallback(async (options: {
+    session: SessionInfo;
+    token: string | undefined;
+    streamingBaseUrl: string | undefined;
+    proxyUrl: string | undefined;
+    updateLoadingStep: (step: StreamLoadingStatus) => void;
+    isAborted: () => boolean;
+    onSessionUpdate?: (session: SessionInfo) => void;
+  }): Promise<SessionInfo | null> => {
+    const { token, streamingBaseUrl, proxyUrl, updateLoadingStep, isAborted, onSessionUpdate } = options;
+    const startedSession = options.session;
+    let latestSession = startedSession;
+    let attempt = 0;
+    let consecutivePollFailures = 0;
+
+    setSession(startedSession);
+    setQueuePosition(startedSession.queuePosition);
+
+    while (true) {
+      attempt += 1;
+
+      const pollIntervalMs = shouldUseQueueAdPolling(latestSession, subscriptionInfo, authSession)
+        ? SESSION_AD_POLL_INTERVAL_MS
+        : SESSION_READY_POLL_INTERVAL_MS;
+
+      // Sleep in small ticks during ad-polling intervals so the loop can react
+      // quickly when reportSessionAd clears isAdsRequired (which only updates
+      // sessionRef, not the local latestSession variable).  Standard 2 s intervals
+      // are kept as a single sleep since they're already short.
+      if (pollIntervalMs > SESSION_READY_POLL_INTERVAL_MS) {
+        const tickMs = 500;
+        let elapsed = 0;
+        while (elapsed < pollIntervalMs) {
+          await sleep(tickMs);
+          elapsed += tickMs;
+          if (isAborted()) return null;
+          // Sync ad-action responses from sessionRef into the local tracking variable
+          // so shouldUseQueueAdPolling sees the updated adState immediately.
+          const refSession = sessionRef.current;
+          if (refSession && refSession.sessionId === latestSession.sessionId) {
+            latestSession = mergePolledSessionState(latestSession, refSession);
+          }
+          // Break out of the sleep early when ads are no longer required.
+          if (!shouldUseQueueAdPolling(latestSession, subscriptionInfo, authSession)) {
+            break;
+          }
+        }
+      } else {
+        await sleep(pollIntervalMs);
+      }
+
+      if (shouldUseQueueAdPolling(latestSession, subscriptionInfo, authSession) && queueAdPlaybackRef.current) {
+        const graceDeadline = Date.now() + 5000;
+        while (queueAdPlaybackRef.current && Date.now() < graceDeadline) {
+          await sleep(200);
+          if (isAborted()) return null;
+        }
+      }
+
+      if (isAborted()) return null;
+
+      let polled: SessionInfo;
+      try {
+        polled = await window.openNow.pollSession({
+          token,
+          streamingBaseUrl,
+          serverIp: startedSession.serverIp,
+          zone: startedSession.zone,
+          sessionId: startedSession.sessionId,
+          clientId: startedSession.clientId,
+          deviceId: startedSession.deviceId,
+          proxyUrl,
+        });
+        consecutivePollFailures = 0;
+        setPollRetry(null);
+      } catch (error) {
+        if (isAborted()) return null;
+        consecutivePollFailures += 1;
+        if (!isRetryableRequestError(error) || consecutivePollFailures > MAX_TRANSIENT_POLL_FAILURES) {
+          setPollRetry(null);
+          throw error;
+        }
+        console.warn(
+          `Poll failed (${consecutivePollFailures}/${MAX_TRANSIENT_POLL_FAILURES}); keeping the session and retrying:`,
+          error,
+        );
+        setPollRetry({ attempt: consecutivePollFailures, max: MAX_TRANSIENT_POLL_FAILURES });
+        updateLoadingStep(isSessionInQueue(latestSession) ? "queue" : "setup");
+        continue;
+      }
+
+      if (isAborted()) return null;
+
+      const mergedSession = mergePolledSessionState(latestSession, polled);
+      latestSession = mergedSession;
+      onSessionUpdate?.(mergedSession);
+      setSession(mergedSession);
+      setQueuePosition(mergedSession.queuePosition);
+
+      // Check if queue just cleared so the loading UI can transition to setup mode.
+      const isInQueueMode = isSessionInQueue(mergedSession);
+
+      console.log(
+        `Poll attempt ${attempt}: status=${mergedSession.status}, seatSetupStep=${mergedSession.seatSetupStep ?? "n/a"}, queuePosition=${mergedSession.queuePosition ?? "n/a"}, serverIp=${mergedSession.serverIp}, queueMode=${isInQueueMode}, adsRequired=${isSessionAdsRequired(mergedSession.adState)}`,
+      );
+
+      if (isSessionReadyForConnect(mergedSession.status)) {
+        return mergedSession;
+      }
+
+      // Update status based on session state
+      if (isInQueueMode) {
+        updateLoadingStep("queue");
+      } else if (mergedSession.status === 1) {
+        updateLoadingStep("setup");
+      }
+    }
+  }, [authSession, queueAdPlaybackRef, subscriptionInfo]);
+
   // Play game handler
   const handlePlayGame = useCallback(async (game: GameInfo, options?: { bypassGuards?: boolean; streamingBaseUrl?: string; variantId?: string }) => {
     if (!selectedProvider) return;
@@ -2588,10 +2715,15 @@ export function App(): JSX.Element {
       setStreamStatus(next);
     };
 
+    // The session the last attempt was talking to, kept so a failure during the
+    // queue can offer to resume it instead of creating a new one.
+    let resumeCandidate: SessionInfo | null = null;
+
     setSessionStartedAtMs(null);
     setRemoteStreamWarning(null);
     setLocalSessionTimerWarning(null);
     setLaunchError(null);
+    setResumableFailedSession(null);
     resetStatsOverlayToPreference();
     startPlaytimeSession(game.id);
     updateLoadingStep("queue");
@@ -2708,134 +2840,23 @@ export function App(): JSX.Element {
         settings: streamSettings,
       });
 
-      setSession(newSession);
-      setQueuePosition(newSession.queuePosition);
+      resumeCandidate = newSession;
+      const finalSession = await pollSessionUntilReady({
+        session: newSession,
+        token: token || undefined,
+        streamingBaseUrl: newSession.streamingBaseUrl ?? effectiveStreamingBaseUrl,
+        proxyUrl: sessionProxyUrl,
+        updateLoadingStep,
+        isAborted: () => launchAbortRef.current,
+        onSessionUpdate: (session) => {
+          resumeCandidate = session;
+        },
+      });
 
-      // Poll for readiness.
-      // Queue and setup/starting modes wait indefinitely until the session becomes ready
-      // or the launch is explicitly aborted. Some rigs take much longer than 180s.
-      let finalSession: SessionInfo | null = null;
-      let latestSession = newSession;
-      let isInQueueMode = isSessionInQueue(newSession);
-      let attempt = 0;
-      let consecutivePollFailures = 0;
+      // null means the launch was aborted while waiting; nothing to connect.
+      if (!finalSession) return;
 
-      while (true) {
-        attempt++;
-
-        const pollIntervalMs = shouldUseQueueAdPolling(latestSession, subscriptionInfo, authSession)
-          ? SESSION_AD_POLL_INTERVAL_MS
-          : SESSION_READY_POLL_INTERVAL_MS;
-
-        // Sleep in small ticks during ad-polling intervals so the loop can react
-        // quickly when reportSessionAd clears isAdsRequired (which only updates
-        // sessionRef, not the local latestSession variable).  Standard 2 s intervals
-        // are kept as a single sleep since they're already short.
-        if (pollIntervalMs > SESSION_READY_POLL_INTERVAL_MS) {
-          const tickMs = 500;
-          let elapsed = 0;
-          while (elapsed < pollIntervalMs) {
-            await sleep(tickMs);
-            elapsed += tickMs;
-            if (launchAbortRef.current) return;
-            // Sync ad-action responses from sessionRef into the local tracking variable
-            // so shouldUseQueueAdPolling sees the updated adState immediately.
-            const refSession = sessionRef.current;
-            if (refSession && refSession.sessionId === latestSession.sessionId) {
-              latestSession = mergePolledSessionState(latestSession, refSession);
-            }
-            // Break out of the sleep early when ads are no longer required.
-            if (!shouldUseQueueAdPolling(latestSession, subscriptionInfo, authSession)) {
-              break;
-            }
-          }
-        } else {
-          await sleep(pollIntervalMs);
-        }
-
-        if (shouldUseQueueAdPolling(latestSession, subscriptionInfo, authSession) && queueAdPlaybackRef.current) {
-          const graceDeadline = Date.now() + 5000;
-          while (queueAdPlaybackRef.current && Date.now() < graceDeadline) {
-            await sleep(200);
-            if (launchAbortRef.current) {
-              return;
-            }
-          }
-        }
-
-        if (launchAbortRef.current) {
-          return;
-        }
-
-        if (launchAbortRef.current) {
-          return;
-        }
-
-        let polled: SessionInfo;
-        try {
-          polled = await window.openNow.pollSession({
-            token: token || undefined,
-            streamingBaseUrl: newSession.streamingBaseUrl ?? effectiveStreamingBaseUrl,
-            serverIp: newSession.serverIp,
-            zone: newSession.zone,
-            sessionId: newSession.sessionId,
-            clientId: newSession.clientId,
-            deviceId: newSession.deviceId,
-            proxyUrl: sessionProxyUrl,
-          });
-          consecutivePollFailures = 0;
-          setPollRetry(null);
-        } catch (error) {
-          if (launchAbortRef.current) {
-            return;
-          }
-          consecutivePollFailures += 1;
-          if (!isRetryableRequestError(error) || consecutivePollFailures > MAX_TRANSIENT_POLL_FAILURES) {
-            setPollRetry(null);
-            throw error;
-          }
-          console.warn(
-            `Poll failed (${consecutivePollFailures}/${MAX_TRANSIENT_POLL_FAILURES}); keeping the session and retrying:`,
-            error,
-          );
-          setPollRetry({ attempt: consecutivePollFailures, max: MAX_TRANSIENT_POLL_FAILURES });
-          updateLoadingStep(isSessionInQueue(latestSession) ? "queue" : "setup");
-          continue;
-        }
-
-        if (launchAbortRef.current) {
-          return;
-        }
-
-        const mergedSession = mergePolledSessionState(latestSession, polled);
-        latestSession = mergedSession;
-
-        setSession(mergedSession);
-        setQueuePosition(mergedSession.queuePosition);
-
-        // Check if queue just cleared so the loading UI can transition to setup mode.
-        isInQueueMode = isSessionInQueue(mergedSession);
-
-        console.log(
-          `Poll attempt ${attempt}: status=${mergedSession.status}, seatSetupStep=${mergedSession.seatSetupStep ?? "n/a"}, queuePosition=${mergedSession.queuePosition ?? "n/a"}, serverIp=${mergedSession.serverIp}, queueMode=${isInQueueMode}, adsRequired=${isSessionAdsRequired(mergedSession.adState)}`,
-        );
-
-        if (isSessionReadyForConnect(mergedSession.status)) {
-          finalSession = mergedSession;
-          break;
-        }
-
-        // Update status based on session state
-        if (isInQueueMode) {
-          updateLoadingStep("queue");
-        } else if (mergedSession.status === 1) {
-          updateLoadingStep("setup");
-        }
-
-      }
-
-      // finalSession is guaranteed to be set here (we only exit the loop via break when session is ready)
-
+      resumeCandidate = finalSession;
       setQueuePosition(undefined);
       updateLoadingStep("connecting");
 
@@ -2857,7 +2878,21 @@ export function App(): JSX.Element {
         return;
       }
       console.error("Launch failed:", error);
-      setLaunchError(toLaunchErrorState(t, error, loadingStep, launchGameContext));
+      const errorState = toLaunchErrorState(t, error, loadingStep, launchGameContext);
+      const failedSession = resumeCandidate;
+      if (failedSession && failedSession.status === 1) {
+        // The rig is still queued or setting up: offer to pick it up again
+        // instead of creating a new session and paying the queue again.
+        setResumableFailedSession({ session: failedSession, game: launchGameContext });
+        setLaunchError({
+          ...errorState,
+          action: "resume-session",
+          actionLabel: t("errors.resumeQueuedSessionAction"),
+        });
+      } else {
+        setResumableFailedSession(null);
+        setLaunchError(errorState);
+      }
       await disconnectSignalingControlled();
       clientRef.current?.dispose();
       clientRef.current = null;
@@ -2874,6 +2909,7 @@ export function App(): JSX.Element {
     buildSignalingConnectRequest,
     claimAndConnectSession,
     effectiveStreamingBaseUrl,
+    pollSessionUntilReady,
     refreshNavbarActiveSession,
     resetSignalingRecoveryState,
     resetLaunchRuntime,
@@ -2886,6 +2922,73 @@ export function App(): JSX.Element {
     t,
     variantByGameId,
     warmNativeStreamerForLaunch,
+  ]);
+
+  /** Picks the same session back up after a launch failed while it was queued. */
+  const handleResumeQueuedSession = useCallback(async (): Promise<void> => {
+    const candidate = resumableFailedSession;
+    if (!candidate) return;
+    if (launchInFlightRef.current || streamStatus !== "idle") return;
+
+    launchInFlightRef.current = true;
+    launchAbortRef.current = false;
+    resetSignalingRecoveryState();
+    let loadingStep: StreamLoadingStatus = isSessionInQueue(candidate.session) ? "queue" : "setup";
+    const updateLoadingStep = (next: StreamLoadingStatus): void => {
+      loadingStep = next;
+      setStreamStatus(next);
+    };
+
+    setLaunchError(null);
+    setResumableFailedSession(null);
+    setStreamingGame(candidate.game);
+    setSessionStartedAtMs(null);
+    setRemoteStreamWarning(null);
+    setLocalSessionTimerWarning(null);
+    resetStatsOverlayToPreference();
+    updateLoadingStep(loadingStep);
+
+    try {
+      const token = authSession?.tokens.idToken ?? authSession?.tokens.accessToken;
+      const ready = await pollSessionUntilReady({
+        session: candidate.session,
+        token: token || undefined,
+        streamingBaseUrl: candidate.session.streamingBaseUrl ?? effectiveStreamingBaseUrl,
+        proxyUrl: activeSessionProxyUrl,
+        updateLoadingStep,
+        isAborted: () => launchAbortRef.current,
+      });
+      if (!ready || launchAbortRef.current) return;
+
+      setQueuePosition(undefined);
+      updateLoadingStep("connecting");
+      await window.openNow.connectSignaling(buildSignalingConnectRequest(ready));
+    } catch (error) {
+      if (launchAbortRef.current) return;
+      console.error("Resuming the queued session failed:", error);
+      setLaunchError(toLaunchErrorState(t, error, loadingStep, candidate.game));
+      await disconnectSignalingControlled();
+      clientRef.current?.dispose();
+      clientRef.current = null;
+      resetLaunchRuntime({ keepLaunchError: true, keepStreamingContext: true });
+      void refreshNavbarActiveSession();
+    } finally {
+      launchInFlightRef.current = false;
+    }
+  }, [
+    activeSessionProxyUrl,
+    authSession,
+    buildSignalingConnectRequest,
+    disconnectSignalingControlled,
+    effectiveStreamingBaseUrl,
+    pollSessionUntilReady,
+    refreshNavbarActiveSession,
+    resetLaunchRuntime,
+    resetSignalingRecoveryState,
+    resetStatsOverlayToPreference,
+    resumableFailedSession,
+    streamStatus,
+    t,
   ]);
 
   useEffect(() => {
@@ -3397,6 +3500,7 @@ export function App(): JSX.Element {
   }, [settings.fps, settings.maxBitrateMbps, settings.resolution, updateSetting]);
 
   const handleDismissLaunchError = useCallback(async () => {
+    setResumableFailedSession(null);
     markExplicitSignalingShutdown();
     await disconnectSignalingControlled();
     clientRef.current?.dispose();
@@ -3406,6 +3510,10 @@ export function App(): JSX.Element {
   }, [markExplicitSignalingShutdown, refreshNavbarActiveSession, resetLaunchRuntime]);
 
   const handleLaunchErrorAction = useCallback((): void => {
+    if (launchError?.action === "resume-session") {
+      void handleResumeQueuedSession();
+      return;
+    }
     if (launchError?.action !== "persistent-storage-settings") return;
     void (async () => {
       try {
@@ -3418,7 +3526,7 @@ export function App(): JSX.Element {
         setCurrentPage("settings");
       }
     })();
-  }, [currentPage, handleDismissLaunchError, launchError?.action]);
+  }, [currentPage, handleDismissLaunchError, handleResumeQueuedSession, launchError?.action]);
 
   const releasePointerLockIfNeeded = useCallback(async () => {
     if (document.pointerLockElement) {

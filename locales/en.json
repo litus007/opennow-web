@@ -991,6 +991,7 @@
   },
   "errors": {
     "launchUnknown": "The game could not start. Please try again.",
+    "resumeQueuedSessionAction": "Resume the queued session",
     "launchFailedTitle": "Launch Failed",
     "directLaunchNotFoundTitle": "Direct Launch Failed",
     "directLaunchNotFoundDescription": "Litsnow could not find a game matching \"{{value}}\". Use --launch-app-id for exact LaunchBox entries.",

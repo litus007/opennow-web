@@ -991,6 +991,7 @@
   },
   "errors": {
     "launchUnknown": "El joc no s'ha pogut iniciar. Torna-ho a provar.",
+    "resumeQueuedSessionAction": "Reprèn la sessió de la cua",
     "launchFailedTitle": "El llançament ha fallat",
     "directLaunchNotFoundTitle": "El llançament directe ha fallat",
     "directLaunchNotFoundDescription": "Litsnow no ha trobat cap joc que coincideixi amb \"{{value}}\". Fes servir --launch-app-id per a entrades exactes de LaunchBox.",

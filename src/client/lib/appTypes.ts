@@ -20,6 +20,6 @@ export type LaunchErrorState = {
   title: string;
   description: string;
   codeLabel?: string;
-  action?: "persistent-storage-settings";
+  action?: "persistent-storage-settings" | "resume-session";
   actionLabel?: string;
 };
