@@ -133,6 +133,13 @@ function resolveCloudMatchIdentity(options: GfnCloudMatchHeadersOptions): { clie
   };
 }
 
+// CloudMatch decides which kind of endpoint it hands out from this identity. A
+// native/NVIDIA-CLASSIC client gets an NVST seat, whose RTP/RTSP endpoint the
+// browser can never join, so the web client presents itself as the browser
+// client that uses WebRTC signalling.
+const CLOUDMATCH_CLIENT_STREAMER: GfnClientStreamer = "WEBRTC";
+const CLOUDMATCH_CLIENT_TYPE: GfnClientType = "BROWSER";
+
 export function buildGfnCloudMatchHeaders(options: GfnCloudMatchHeadersOptions): Record<string, string> {
   const { clientId, deviceId } = resolveCloudMatchIdentity(options);
   const headers: Record<string, string> = {
@@ -141,8 +148,8 @@ export function buildGfnCloudMatchHeaders(options: GfnCloudMatchHeadersOptions):
     "Content-Type": "application/json",
     "nv-browser-type": "CHROME",
     "nv-client-id": clientId,
-    "nv-client-streamer": "NVIDIA-CLASSIC",
-    "nv-client-type": "NATIVE",
+    "nv-client-streamer": CLOUDMATCH_CLIENT_STREAMER,
+    "nv-client-type": CLOUDMATCH_CLIENT_TYPE,
     "nv-client-version": GFN_CLIENT_VERSION,
     "nv-device-make": "UNKNOWN",
     "nv-device-model": "UNKNOWN",
@@ -169,8 +176,8 @@ export function buildGfnCloudMatchClaimHeaders(options: GfnCloudMatchHeadersOpti
     Origin: GFN_PLAY_ORIGIN,
     Referer: GFN_PLAY_REFERER,
     "nv-client-id": clientId,
-    "nv-client-streamer": "NVIDIA-CLASSIC",
-    "nv-client-type": "NATIVE",
+    "nv-client-streamer": CLOUDMATCH_CLIENT_STREAMER,
+    "nv-client-type": CLOUDMATCH_CLIENT_TYPE,
     "nv-client-version": GFN_CLIENT_VERSION,
     "nv-device-os": platformToGfnDeviceOs(),
     "nv-device-type": "DESKTOP",
