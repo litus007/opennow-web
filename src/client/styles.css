@@ -1531,6 +1531,19 @@ body,
   filter: drop-shadow(0 4px 14px var(--accent-glow));
 }
 
+.login-brand-mark.is-loading .litsnow-logo-mark {
+  animation: brand-breathe 2.4s ease-in-out infinite;
+}
+
+@keyframes brand-breathe {
+  0%, 100% { transform: scale(1); opacity: 0.82; }
+  50% { transform: scale(1.09); opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .login-brand-mark.is-loading .litsnow-logo-mark { animation-duration: 7s; }
+}
+
 .login-brand-name {
   font-size: 1.4rem;
   font-weight: 700;

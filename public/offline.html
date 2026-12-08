@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#080a0d" />
     <meta name="robots" content="noindex" />
-    <title>Litsnow s'està despertant</title>
+    <title>S'està carregant</title>
     <style>
       :root {
         color-scheme: dark;
@@ -29,22 +29,38 @@
         text-align: center;
       }
       main { max-width: 420px; width: 100%; }
-      img { width: 72px; height: 72px; margin-bottom: 24px; }
-      h1 { font-size: 22px; line-height: 1.25; margin: 0 0 12px; letter-spacing: -0.01em; }
-      p { margin: 0 0 10px; font-size: 14px; line-height: 1.55; color: var(--muted); }
-      .spinner {
-        width: 22px;
-        height: 22px;
-        margin: 28px auto 20px;
-        border: 2px solid var(--line);
-        border-top-color: var(--accent);
+
+      .logo {
+        position: relative;
+        width: 96px;
+        height: 96px;
+        margin: 0 auto 28px;
+      }
+      .logo img {
+        display: block;
+        width: 100%;
+        height: 100%;
+        animation: breathe 2.6s ease-in-out infinite;
+      }
+      .logo::after {
+        content: "";
+        position: absolute;
+        inset: -13px;
         border-radius: 50%;
-        animation: spin 900ms linear infinite;
+        border: 2px solid rgba(124, 245, 196, 0.1);
+        border-top-color: var(--accent);
+        animation: spin 1.9s linear infinite;
+      }
+      @keyframes breathe {
+        0%, 100% { transform: scale(1); filter: drop-shadow(0 0 0 rgba(124, 245, 196, 0)); }
+        50% { transform: scale(1.08); filter: drop-shadow(0 8px 24px rgba(124, 245, 196, 0.35)); }
       }
       @keyframes spin { to { transform: rotate(360deg); } }
-      @media (prefers-reduced-motion: reduce) { .spinner { animation-duration: 3s; } }
+
+      h1 { font-size: 22px; line-height: 1.25; margin: 0 0 12px; letter-spacing: -0.01em; }
+      p { margin: 0 0 10px; font-size: 14px; line-height: 1.55; color: var(--muted); }
       button {
-        margin-top: 8px;
+        margin-top: 20px;
         padding: 10px 18px;
         border: 1px solid var(--line);
         border-radius: 999px;
@@ -55,20 +71,30 @@
         cursor: pointer;
       }
       button:hover { border-color: var(--accent); }
-      #status { min-height: 1.55em; margin-top: 18px; font-size: 12px; color: var(--muted); }
+      #status {
+        min-height: 1.55em;
+        margin-top: 20px;
+        font-size: 12.5px;
+        color: var(--muted);
+        transition: opacity 220ms ease;
+      }
+      #status.is-fading { opacity: 0; }
+      @media (prefers-reduced-motion: reduce) {
+        .logo img, .logo::after { animation-duration: 7s; }
+        #status { transition: none; }
+      }
     </style>
   </head>
   <body>
     <main>
-      <img src="/litsnow-mark-192.png" alt="Litsnow" />
+      <div class="logo"><img src="/litsnow-mark-192.png" alt="" /></div>
       <h1>Estem despertant el servidor</h1>
       <p>
         El pla gratuït de Render s'adorm quan no hi ha visites. La primera càrrega
         després d'un temps pot trigar fins a un minut.
       </p>
-      <div class="spinner" role="status" aria-label="Carregant"></div>
+      <div id="status" role="status" aria-live="polite">S'està comprovant la connexió…</div>
       <button id="retry" type="button">Torna-ho a provar ara</button>
-      <div id="status" aria-live="polite">S'està comprovant la connexió…</div>
     </main>
     <script src="/offline.js" defer></script>
   </body>

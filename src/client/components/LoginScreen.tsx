@@ -123,10 +123,19 @@ export function LoginScreen({
       <m.div className="login-content" {...dialogMotion}>
         {/* Brand */}
         <div className="login-brand">
-          <div className="login-brand-mark">
+          <div className={`login-brand-mark${isInitializing ? " is-loading" : ""}`}>
             <LitsnowLogoMark className="litsnow-logo-mark" />
           </div>
-          <span className="login-brand-name">Litsnow</span>
+          {!isInitializing && (
+            <m.span
+              className="login-brand-name"
+              initial={{ opacity: 0, y: 4 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.35, ease: smoothEase }}
+            >
+              Litsnow
+            </m.span>
+          )}
         </div>
 
         {/* Card */}

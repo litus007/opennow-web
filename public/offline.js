@@ -6,8 +6,32 @@
   var status = document.getElementById("status");
   var retry = document.getElementById("retry");
   var attempts = 0;
+  var messages = [
+    "S'està comprovant la connexió…",
+    "El servidor s'ha adormit i s'està despertant…",
+    "Això pot trigar fins a un minut…",
+    "Encara hi som, gràcies per esperar…",
+  ];
+  var messageIndex = 0;
+  var stopped = false;
+
+  function setStatus(text) {
+    status.classList.add("is-fading");
+    window.setTimeout(function () {
+      status.textContent = text;
+      status.classList.remove("is-fading");
+    }, 220);
+  }
+
+  var rotation = window.setInterval(function () {
+    if (stopped || attempts >= 20) return;
+    messageIndex = (messageIndex + 1) % messages.length;
+    setStatus(messages[messageIndex]);
+  }, 6000);
 
   retry.addEventListener("click", function () {
+    stopped = true;
+    window.clearInterval(rotation);
     status.textContent = "Tornant a carregar…";
     window.location.reload();
   });
@@ -17,7 +41,9 @@
     fetch("/api/health", { cache: "no-store" })
       .then(function (response) {
         if (response.ok) {
-          status.textContent = "Ja hi és. Carregant Litsnow…";
+          stopped = true;
+          window.clearInterval(rotation);
+          setStatus("Ja hi és. Carregant…");
           window.location.reload();
           return true;
         }
