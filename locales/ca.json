@@ -545,6 +545,7 @@
         "browserPing": "Ping del navegador a la regió",
         "serverNvidia": "Servidor de Litsnow → NVIDIA",
         "bestRegion": "Millor camí des del servidor",
+        "partialScope": "Atenció: només s'han mesurat {{measured}} de {{total}} regions aquesta vegada; el «millor camí» no cobreix la resta",
         "notMeasured": "(sense mesurar)",
         "errors": "Últims errors i avisos ({{count}})",
         "noErrors": "(cap)"
@@ -597,6 +598,7 @@
       "nvidiaHint": "Temps del servidor de Litsnow fins a l'extrem d'NVIDIA d'aquesta regió; no és el ping del teu navegador.",
 
       "nvidiaBest": "Millor des del servidor: {{region}} · {{ms}} ms",
+    "nvidiaPartial": "Només s'han mesurat les {{measured}} primeres de {{total}} regions; no és el millor de totes.",
       "noRegionsMatch": "Cap regió no coincideix amb \"{{query}}\""
     },
     "persistentStorage": {

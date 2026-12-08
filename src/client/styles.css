@@ -10309,6 +10309,13 @@ button.game-card-store-chip.owned.active:hover {
   font-weight: 500;
 }
 
+.region-nvidia-scope {
+  display: block;
+  margin-top: 2px;
+  color: color-mix(in srgb, var(--ink) 46%, transparent);
+  font-size: 11px;
+}
+
 .region-nvidia-summary {
   display: flex;
   align-items: center;

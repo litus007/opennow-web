@@ -21,6 +21,9 @@ export interface DiagnosticLatencies {
   /** Region with the shortest server → NVIDIA hop, when it was measured. */
   fastestRegionName?: string | null;
   fastestRegionMs?: number | null;
+  /** How many regions the sweep covered, so a capped sweep is not sold as all. */
+  measuredRegions?: number | null;
+  totalRegions?: number | null;
 }
 
 export interface DiagnosticReportInput {
@@ -88,6 +91,18 @@ export function buildDiagnosticReport(input: DiagnosticReportInput): string {
   );
   if (latencies.fastestRegionName && typeof latencies.fastestRegionMs === "number") {
     lines.push(row("bestRegion", `${latencies.fastestRegionName} · ${latencies.fastestRegionMs} ms`));
+  }
+  if (
+    typeof latencies.measuredRegions === "number"
+    && typeof latencies.totalRegions === "number"
+    && latencies.measuredRegions < latencies.totalRegions
+  ) {
+    lines.push(
+      row("partialScope", t(`${LABEL}.partialScope`, {
+        measured: latencies.measuredRegions,
+        total: latencies.totalRegions,
+      })),
+    );
   }
   if (settings.region.trim()) {
     lines.push(row("regionUrl", settings.region.trim()));

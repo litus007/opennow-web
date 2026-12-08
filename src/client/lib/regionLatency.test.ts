@@ -1,9 +1,14 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import type { StreamRegion } from "@shared/gfn";
 
 import {
   fastestRegion,
+  loadStoredRegionLatencyScope,
   loadStoredRegionNvidiaLatency,
+  measureRegionNvidiaLatencies,
   REGION_NVIDIA_LATENCY_STORAGE_KEY,
+  REGION_NVIDIA_SCOPE_STORAGE_KEY,
+  saveStoredRegionLatencyScope,
   saveStoredRegionNvidiaLatency,
   sortByLatency,
   type RegionNvidiaLatency,
@@ -45,6 +50,42 @@ describe("fastestRegion", () => {
   });
 });
 
+describe("measureRegionNvidiaLatencies", () => {
+  function regions(count: number): StreamRegion[] {
+    return Array.from({ length: count }, (_, index) => ({
+      url: `https://region-${index}.nvidiagrid.net/`,
+      name: `Region ${index}`,
+    })) as unknown as StreamRegion[];
+  }
+
+  it("reports how much of the list it actually measured when the cap cuts it", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response(JSON.stringify({ host: "edge.nvidiagrid.net", rttMs: 20 }), { status: 200 })),
+    );
+
+    const run = await measureRegionNvidiaLatencies(regions(5), { limit: 2 });
+
+    expect(run.results).toHaveLength(2);
+    expect(run.measured).toBe(2);
+    expect(run.total).toBe(5);
+    expect(run.truncated).toBe(true);
+    expect(run.scope).toEqual({ measured: 2, total: 5, truncated: true });
+  });
+
+  it("does not claim a truncated sweep when every region fit", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response(JSON.stringify({ host: "edge.nvidiagrid.net", rttMs: 20 }), { status: 200 })),
+    );
+
+    const run = await measureRegionNvidiaLatencies(regions(3));
+
+    expect(run.truncated).toBe(false);
+    expect(run.scope).toEqual({ measured: 3, total: 3, truncated: false });
+  });
+});
+
 describe("stored region latency", () => {
   it("round-trips measured and failed regions through session storage", () => {
     const store = new Map<string, string>();
@@ -63,6 +104,25 @@ describe("stored region latency", () => {
     const restored = loadStoredRegionNvidiaLatency();
     expect(restored.get("https://a/")).toBe(22);
     expect(restored.get("https://b/")).toBeNull();
+  });
+
+  it("remembers whether the stored sweep covered every region", () => {
+    const store = new Map<string, string>();
+    vi.stubGlobal("window", {
+      sessionStorage: {
+        getItem: (key: string) => store.get(key) ?? null,
+        setItem: (key: string, value: string) => {
+          store.set(key, value);
+        },
+      },
+    });
+
+    saveStoredRegionLatencyScope({ measured: 24, total: 40, truncated: true });
+    expect(store.has(REGION_NVIDIA_SCOPE_STORAGE_KEY)).toBe(true);
+    expect(loadStoredRegionLatencyScope()).toEqual({ measured: 24, total: 40, truncated: true });
+
+    store.set(REGION_NVIDIA_SCOPE_STORAGE_KEY, "{oops");
+    expect(loadStoredRegionLatencyScope()).toBeNull();
   });
 
   it("survives a corrupt or missing entry", () => {

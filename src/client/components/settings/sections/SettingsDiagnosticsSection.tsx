@@ -5,7 +5,11 @@ import type { Settings, StreamRegion } from "@shared/gfn";
 
 import { useTranslation } from "../../../i18n";
 import { buildDiagnosticReport, type DiagnosticLatencies } from "../../../lib/diagnosticsReport";
-import { fastestRegion, loadStoredRegionNvidiaLatency } from "../../../lib/regionLatency";
+import {
+  fastestRegion,
+  loadStoredRegionLatencyScope,
+  loadStoredRegionNvidiaLatency,
+} from "../../../lib/regionLatency";
 import { loadStoredRegionPingResults } from "../../../utils/pingResultsStorage";
 import {
   clearCachesAndReload,
@@ -48,6 +52,7 @@ function collectLatencies(settings: Settings, regions: StreamRegion[]): {
 } {
   const pingByUrl = loadStoredRegionPingResults();
   const nvidiaByUrl = loadStoredRegionNvidiaLatency();
+  const scope = loadStoredRegionLatencyScope();
   const selectedUrl = settings.region.trim();
 
   const fastest = fastestRegion(
@@ -69,6 +74,8 @@ function collectLatencies(settings: Settings, regions: StreamRegion[]): {
       serverNvidiaMs: reportUrl ? nvidiaByUrl.get(reportUrl) ?? null : null,
       fastestRegionName,
       fastestRegionMs: fastest?.rttMs ?? null,
+      measuredRegions: scope?.measured ?? null,
+      totalRegions: scope?.total ?? null,
     },
   };
 }

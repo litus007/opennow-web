@@ -543,6 +543,7 @@
         "browserPing": "Browser ping to the region",
         "serverNvidia": "Litsnow server → NVIDIA",
         "bestRegion": "Best hop from the server",
+        "partialScope": "Note: only {{measured}} of {{total}} regions were measured this time; the best hop does not cover the rest",
         "notMeasured": "(not measured)",
         "errors": "Latest errors and warnings ({{count}})",
         "noErrors": "(none)"
@@ -591,6 +592,7 @@
       "nvidiaMeasuring": "Measuring the hop to NVIDIA…",
       "nvidiaHint": "Time from the Litsnow server to this region's NVIDIA edge; not your browser's ping.",
       "nvidiaBest": "Best from the server: {{region}} · {{ms}} ms",
+    "nvidiaPartial": "Only the first {{measured}} of {{total}} regions were measured; this is not the best of them all.",
       "noRegionsMatch": "No regions match \"{{query}}\""
     },
     "persistentStorage": {

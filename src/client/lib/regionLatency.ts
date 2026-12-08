@@ -10,6 +10,7 @@
 import type { StreamRegion } from "@shared/gfn";
 
 export const REGION_NVIDIA_LATENCY_STORAGE_KEY = "opennow.region-nvidia-latency.v1";
+export const REGION_NVIDIA_SCOPE_STORAGE_KEY = "opennow.region-nvidia-scope.v1";
 /**
  * Two regions at a time: every region costs the app server four probes towards
  * NVIDIA, so a wide fan-out would both take longer and hammer the edge.
@@ -23,6 +24,22 @@ export interface RegionNvidiaLatency {
   /** Server → NVIDIA median, or null when that host could not be measured. */
   rttMs: number | null;
   host: string | null;
+}
+
+/** How much of the region list a run actually covered. */
+export interface RegionNvidiaScope {
+  measured: number;
+  total: number;
+  /** True when the cap left regions unmeasured: the best is only best of those. */
+  truncated: boolean;
+}
+
+export interface RegionNvidiaLatencyRun {
+  results: RegionNvidiaLatency[];
+  measured: number;
+  total: number;
+  truncated: boolean;
+  scope: RegionNvidiaScope;
 }
 
 async function measureOne(region: StreamRegion): Promise<RegionNvidiaLatency> {
@@ -45,7 +62,7 @@ async function measureOne(region: StreamRegion): Promise<RegionNvidiaLatency> {
 export async function measureRegionNvidiaLatencies(
   regions: StreamRegion[],
   options: { onResult?: (result: RegionNvidiaLatency) => void; limit?: number } = {},
-): Promise<RegionNvidiaLatency[]> {
+): Promise<RegionNvidiaLatencyRun> {
   const limit = Math.max(1, Math.min(options.limit ?? REGION_LATENCY_MAX_REGIONS, REGION_LATENCY_MAX_REGIONS));
   const targets = regions.slice(0, limit);
   const results = new Array<RegionNvidiaLatency>(targets.length);
@@ -65,7 +82,23 @@ export async function measureRegionNvidiaLatencies(
     Array.from({ length: Math.min(REGION_LATENCY_CONCURRENCY, targets.length) }, () => worker()),
   );
 
-  return results;
+  const measured = results.length;
+  const total = regions.length;
+  return {
+    results,
+    measured,
+    total,
+    truncated: total > measured,
+    scope: { measured, total, truncated: total > measured },
+  };
+}
+
+function storeScope(scope: RegionNvidiaScope): void {
+  try {
+    window.sessionStorage.setItem(REGION_NVIDIA_SCOPE_STORAGE_KEY, JSON.stringify(scope));
+  } catch {
+    // Session storage can be unavailable; the scope then lives in memory only.
+  }
 }
 
 /** Measured regions first, fastest first; unmeasured ones keep their order. */
@@ -106,5 +139,27 @@ export function saveStoredRegionNvidiaLatency(values: Map<string, number | null>
     window.sessionStorage.setItem(REGION_NVIDIA_LATENCY_STORAGE_KEY, JSON.stringify(entries));
   } catch {
     // Session storage can be unavailable; the values then live in memory only.
+  }
+}
+
+export function saveStoredRegionLatencyScope(scope: RegionNvidiaScope): void {
+  storeScope(scope);
+}
+
+export function loadStoredRegionLatencyScope(): RegionNvidiaScope | null {
+  try {
+    const raw = window.sessionStorage.getItem(REGION_NVIDIA_SCOPE_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<RegionNvidiaScope> | null;
+    if (!parsed || typeof parsed.measured !== "number" || typeof parsed.total !== "number") {
+      return null;
+    }
+    return {
+      measured: parsed.measured,
+      total: parsed.total,
+      truncated: parsed.total > parsed.measured,
+    };
+  } catch {
+    return null;
   }
 }

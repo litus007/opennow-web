@@ -29,10 +29,13 @@ import {
 } from "../../../utils/pingResultsStorage";
 import {
   fastestRegion,
+  loadStoredRegionLatencyScope,
   loadStoredRegionNvidiaLatency,
   measureRegionNvidiaLatencies,
+  saveStoredRegionLatencyScope,
   saveStoredRegionNvidiaLatency,
   type RegionNvidiaLatency,
+  type RegionNvidiaScope,
 } from "../../../lib/regionLatency";
 import {
   accelerationOptions,
@@ -98,6 +101,9 @@ export function SettingsStreamSection({
     () => loadStoredRegionNvidiaLatency(),
   );
   const [isMeasuringNvidia, setIsMeasuringNvidia] = useState(false);
+  const [nvidiaScope, setNvidiaScope] = useState<RegionNvidiaScope | null>(
+    () => loadStoredRegionLatencyScope(),
+  );
   const [bestRegionUrl, setBestRegionUrl] = useState<string | null>(() => {
     if (!initialPingResults) return null;
     let bestUrl: string | null = null;
@@ -162,15 +168,17 @@ export function SettingsStreamSection({
     if (regions.length === 0 || isMeasuringNvidia) return;
     setIsMeasuringNvidia(true);
     try {
-      const results = await measureRegionNvidiaLatencies(regions, {
+      const run = await measureRegionNvidiaLatencies(regions, {
         onResult: (result) => {
           setNvidiaLatency((previous) => new Map(previous).set(result.url, result.rttMs));
         },
       });
       const measured = new Map<string, number | null>();
-      for (const result of results) measured.set(result.url, result.rttMs);
+      for (const result of run.results) measured.set(result.url, result.rttMs);
       setNvidiaLatency(measured);
       saveStoredRegionNvidiaLatency(measured);
+      setNvidiaScope(run.scope);
+      saveStoredRegionLatencyScope(run.scope);
     } catch (error) {
       console.error("NVIDIA region latency test failed:", error);
     } finally {
@@ -591,6 +599,14 @@ export function SettingsStreamSection({
                     region: fastestNvidiaName,
                     ms: fastestNvidia.rttMs,
                   })}
+                  {nvidiaScope?.truncated && (
+                    <span className="region-nvidia-scope">
+                      {t("settings.region.nvidiaPartial", {
+                        measured: nvidiaScope.measured,
+                        total: nvidiaScope.total,
+                      })}
+                    </span>
+                  )}
                 </span>
               </div>
             )}

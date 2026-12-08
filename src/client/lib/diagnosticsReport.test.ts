@@ -45,6 +45,39 @@ describe("buildDiagnosticReport", () => {
     expect(report).not.toContain("settings.diagnostics.report.bestRegion:");
   });
 
+  it("does not present a capped sweep as the best of every region", () => {
+    const report = buildDiagnosticReport({
+      settings,
+      t,
+      latencies: {
+        fastestRegionName: "Amsterdam",
+        fastestRegionMs: 11,
+        measuredRegions: 24,
+        totalRegions: 40,
+      },
+      userAgent: "test-agent",
+    });
+
+    expect(report).toContain("settings.diagnostics.report.bestRegion: Amsterdam · 11 ms");
+    expect(report).toContain("settings.diagnostics.report.partialScope");
+  });
+
+  it("stays quiet about coverage when every region was measured", () => {
+    const report = buildDiagnosticReport({
+      settings,
+      t,
+      latencies: {
+        fastestRegionName: "Amsterdam",
+        fastestRegionMs: 11,
+        measuredRegions: 12,
+        totalRegions: 12,
+      },
+      userAgent: "test-agent",
+    });
+
+    expect(report).not.toContain("settings.diagnostics.report.partialScope");
+  });
+
   it("shows the fastest region and falls back to the automatic label", () => {
     const report = buildDiagnosticReport({
       settings: { ...settings, region: "" } as Settings,
