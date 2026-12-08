@@ -7,9 +7,9 @@ The client UI is the official OpenNOW renderer copied from `OpenNOW/opennow-stab
 ## What changed
 
 - QR-code device authorization is the only sign-in flow. There is no redirect-based NVIDIA sign-in.
-- Each visitor's profile, QR attempt, NVIDIA tokens, and owned stream IDs are stored in compressed AES-256-GCM encrypted, HTTP-only cookies. They are never returned to page JavaScript.
-- Session cookies are scoped to `/api`, use `SameSite=Strict`, and are marked `Secure` in production.
-- The session layer is stateless: any server instance can handle any visitor when every instance uses the same `SESSION_SECRET`.
+- The browser only holds an opaque, HMAC-signed session id in an HTTP-only cookie scoped to `/api`, with `SameSite=Strict`, marked `Secure` in production. It carries no credentials and is never visible to page JavaScript.
+- Each visitor's profile, QR attempt, NVIDIA tokens, and owned stream ids live on the server, one JSON file per session under `LITSNOW_SESSION_DIR` (default `.sessions/`), expiring after 30 days. `SESSION_SECRET` signs the id, so a forged or edited cookie can never address someone else's session.
+- Sessions are node-local: run a single instance, or point every instance at the same persistent directory. `/api/health` reports the deployed commit as `build`.
 - Game video, audio, keyboard, mouse, and controller input use browser WebRTC.
 - Region latency is measured from each visitor's browser with bounded HTTPS checks; unreachable regions remain selectable and show a neutral unavailable state.
 - NVIDIA signaling is relayed through an ownership-checked same-origin WebSocket.
@@ -47,8 +47,8 @@ Put the Node server behind a reverse proxy that provides HTTPS and forwards WebS
 
 Important deployment notes:
 
-- Use the same strong `SESSION_SECRET` on every server instance. Sticky sessions and a shared session database are not required.
-- Rotating `SESSION_SECRET` signs everyone out immediately. Keep it in your deployment secret manager, never in source control.
+- Give the server a writable, persistent directory for `LITSNOW_SESSION_DIR`. On an ephemeral filesystem every deploy or cold start forgets all sign-ins; the server says so at boot.
+- Use the same strong `SESSION_SECRET` on every server instance; it signs the session id. Rotating it signs everyone out immediately. Keep it in your deployment secret manager, never in source control.
 - Set `OPENNOW_ORIGIN` to the exact public origin so signaling WebSocket origin checks are strict.
 - Do not deploy the Vite development server publicly.
 

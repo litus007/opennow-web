@@ -140,6 +140,7 @@ export interface CloudMatchResponse {
       port: number;
       usage: number;
       protocol?: number;
+      appLevelProtocol?: number;
       resourcePath?: string;
     }>;
     sessionControlInfo?: {

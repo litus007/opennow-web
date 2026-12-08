@@ -17,9 +17,15 @@ function asyncRoute(handler: (request: Request, response: Response) => Promise<v
   };
 }
 
+// Render exposes the deployed commit; local runs and tests fall back to it too,
+// so a deploy can be confirmed from outside instead of guessing bundle hashes.
+const BUILD_REVISION =
+  (process.env.RENDER_GIT_COMMIT ?? process.env.GIT_COMMIT ?? "").trim().slice(0, 12) || "unknown";
+const STARTED_AT = new Date().toISOString();
+
 export function registerApi(app: Express): void {
   app.get("/api/health", (_request, response) => {
-    response.json({ ok: true, runtime: "web", streamer: "webrtc" });
+    response.json({ ok: true, runtime: "web", streamer: "webrtc", build: BUILD_REVISION, startedAt: STARTED_AT });
   });
 
   app.get("/api/providers", asyncRoute(async (_request, response) => {

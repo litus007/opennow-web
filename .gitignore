@@ -9,3 +9,6 @@ npm-debug.log*
 
 # Bun lockfile kept out: this project deploys with npm on Render.
 bun.lock
+
+# Server-side sessions (LITSNOW_SESSION_DIR default).
+.sessions/

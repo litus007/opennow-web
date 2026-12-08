@@ -7,6 +7,11 @@ import { isZoneHostname } from "./cloudmatchTransport";
 
 const READY_SESSION_STATUSES = new Set([2, 3]);
 
+// Native and browser WebRTC clients both reject these seat protocols (the
+// native selector refuses 1 and 6 too): an NVST/RTSP seat never sends an SDP
+// offer to a WebRTC peer, so say it instead of waiting for the watchdog.
+const NVST_APP_LEVEL_PROTOCOLS = new Set([1, 6]);
+
 function collectRtspsEndpoints(
   connections: Array<{ usage?: number; port?: number; resourcePath?: string | null }>,
   fallbackHost?: string | null,
@@ -210,6 +215,13 @@ export function resolveSignaling(response: CloudMatchResponse): {
   const serverIp = streamingServerIp(response);
   if (!serverIp) {
     throw new Error("CloudMatch response did not include a signaling host");
+  }
+
+  const appLevelProtocol = signalingConnection?.appLevelProtocol;
+  if (typeof appLevelProtocol === "number" && NVST_APP_LEVEL_PROTOCOLS.has(appLevelProtocol)) {
+    console.warn(
+      `[CloudMatch] appLevelProtocol=${appLevelProtocol} selects an NVST/RTSP seat; this WebRTC client will not receive an SDP offer. Check the CloudMatch client identity.`,
+    );
   }
 
   const resourcePath = signalingConnection?.resourcePath ?? "/nvst/";
