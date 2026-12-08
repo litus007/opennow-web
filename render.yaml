@@ -15,9 +15,9 @@ services:
       - key: OPENNOW_DATA_DIR
         value: /tmp/opennow-data
       # Render's own filesystem is thrown away on every deploy, so the sessions
-      # live in a small Redis REST database instead. Paste the two values from
-      # the Upstash dashboard when Render asks for them.
-      - key: LITSNOW_REDIS_REST_URL
+      # live in a Supabase table instead. Paste the project URL and its
+      # service-role (or sb_secret_…) key when Render asks for them.
+      - key: SUPABASE_URL
         sync: false
-      - key: LITSNOW_REDIS_REST_TOKEN
+      - key: SUPABASE_SERVICE_ROLE_KEY
         sync: false

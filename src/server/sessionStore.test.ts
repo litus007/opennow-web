@@ -361,3 +361,139 @@ describe("redis-backed sessions", () => {
     }
   });
 });
+
+/** Minimal PostgREST stand-in for the one table the session store uses. */
+function fakeSupabase(options: { missingTable?: boolean } = {}): {
+  rows: Map<string, { id: string; snapshot: unknown; expires_at: string }>;
+  requests: Array<{ method: string; path: string; apikey?: string }>;
+} {
+  const rows = new Map<string, { id: string; snapshot: unknown; expires_at: string }>();
+  const requests: Array<{ method: string; path: string; apikey?: string }> = [];
+  vi.stubGlobal("fetch", async (input: string, init: RequestInit = {}) => {
+    const url = new URL(input);
+    const method = (init.method ?? "GET").toUpperCase();
+    const headers = (init.headers ?? {}) as Record<string, string>;
+    requests.push({ method, path: url.pathname, apikey: headers.apikey });
+    if (options.missingTable) {
+      return new Response(JSON.stringify({ message: 'relation "public.litsnow_sessions" does not exist' }), {
+        status: 404,
+        headers: { "Content-Type": "application/json" },
+      });
+    }
+    if (method === "POST") {
+      for (const row of JSON.parse(String(init.body)) as Array<{
+        id: string;
+        snapshot: unknown;
+        expires_at: string;
+      }>) {
+        rows.set(row.id, row);
+      }
+      return new Response("", { status: 201 });
+    }
+    if (method === "DELETE") {
+      const idFilter = url.searchParams.get("id");
+      const expiresFilter = url.searchParams.get("expires_at");
+      for (const [id, row] of [...rows]) {
+        if (idFilter === `eq.${id}`) rows.delete(id);
+        else if (expiresFilter?.startsWith("lt.") && row.expires_at < expiresFilter.slice(3)) rows.delete(id);
+      }
+      return new Response("", { status: 204 });
+    }
+    const idFilter = url.searchParams.get("id");
+    if (idFilter?.startsWith("eq.")) {
+      const row = rows.get(idFilter.slice(3));
+      return new Response(JSON.stringify(row ? [row] : []), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      });
+    }
+    const first = [...rows.values()].slice(0, 1).map((row) => ({ id: row.id }));
+    return new Response(JSON.stringify(first), { status: 200, headers: { "Content-Type": "application/json" } });
+  });
+  return { rows, requests };
+}
+
+describe("supabase-backed sessions", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  it("keeps a sign-in through a deploy: a brand-new process reads it back from Postgres", async () => {
+    const endpoint = fakeSupabase();
+    const id = mintSessionId();
+
+    await sessionInternals.createSupabaseSessionPersistence({ url: "https://proj.supabase.co/", key: "secret" })
+      .write(id, snapshot("alice"));
+
+    const restarted = sessionInternals.createSupabaseSessionPersistence({
+      url: "https://proj.supabase.co",
+      key: "secret",
+    });
+    const stored = await restarted.read(id);
+
+    expect(stored?.auth?.user.userId).toBe("alice");
+    expect(stored?.activeSessionIds).toEqual(["stream-alice"]);
+    expect(endpoint.rows.get(id)?.id).toBe(id);
+    expect(endpoint.requests.every((request) => request.path === "/rest/v1/litsnow_sessions")).toBe(true);
+    expect(endpoint.requests.every((request) => request.apikey === "secret")).toBe(true);
+  });
+
+  it("ignores an expired row and deletes the record on logout", async () => {
+    const endpoint = fakeSupabase();
+    const store = sessionInternals.createSupabaseSessionPersistence({
+      url: "https://proj.supabase.co",
+      key: "secret",
+    });
+    const expiredId = mintSessionId();
+    const liveId = mintSessionId();
+    endpoint.rows.set(expiredId, {
+      id: expiredId,
+      snapshot: snapshot("gone"),
+      expires_at: new Date(Date.now() - 86_400_000).toISOString(),
+    });
+
+    expect(await store.read(expiredId)).toBeNull();
+
+    await store.write(liveId, snapshot("alice"));
+    await store.destroy(liveId);
+    const restarted = sessionInternals.createSupabaseSessionPersistence({
+      url: "https://proj.supabase.co",
+      key: "secret",
+    });
+    expect(await restarted.read(liveId)).toBeNull();
+  });
+
+  it("says plainly when the table or the key is wrong", async () => {
+    fakeSupabase({ missingTable: true });
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const store = sessionInternals.createSupabaseSessionPersistence({
+      url: "https://proj.supabase.co",
+      key: "bad",
+    });
+
+    await expect(store.read(mintSessionId())).rejects.toThrow(/Supabase answered 404/);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(warn.mock.calls.some((call) => String(call[0]).includes("is not usable yet"))).toBe(true);
+  });
+
+  it("is chosen from the environment when its two variables are present", () => {
+    const previous = { ...process.env };
+    try {
+      delete process.env.LITSNOW_REDIS_REST_URL;
+      delete process.env.LITSNOW_REDIS_REST_TOKEN;
+      delete process.env.UPSTASH_REDIS_REST_URL;
+      delete process.env.UPSTASH_REDIS_REST_TOKEN;
+      delete process.env.LITSNOW_SESSION_DIR;
+      process.env.SUPABASE_URL = "https://proj.supabase.co";
+      process.env.SUPABASE_SERVICE_ROLE_KEY = "secret";
+      fakeSupabase();
+
+      const store = sessionInternals.sessionPersistenceFromEnv();
+      expect(store.location).toBe("supabase proj.supabase.co/litsnow_sessions");
+      expect(store.durable).toBe(true);
+    } finally {
+      process.env = previous;
+    }
+  });
+});

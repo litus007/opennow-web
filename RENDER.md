@@ -21,45 +21,80 @@ git push personal HEAD:main
 El disc del pla free de Render és efímer: esborra el contenidor a cada
 desplegament i a cada despertar. Les sessions (tokens NVIDIA i propietat dels
 seients) no hi poden viure, o tothom torna a la pantalla d'inici cada cop. El
-servidor les desa en una petita base de dades Redis per HTTP quan troba aquestes
-dues variables:
+servidor les desa en una taula de Supabase quan troba aquestes dues variables:
 
 | Variable | Valor |
 | --- | --- |
-| `LITSNOW_REDIS_REST_URL` | l'URL REST de la base de dades, `https://...upstash.io` |
-| `LITSNOW_REDIS_REST_TOKEN` | el token REST (`AX...`) |
+| `SUPABASE_URL` | l'URL del projecte, `https://<ref>.supabase.co` |
+| `SUPABASE_SERVICE_ROLE_KEY` | la clau de servei (o una de nova `sb_secret_…`) |
 
-Passos (gratuït, sense targeta):
+La clau de servei és **secreta i només del servidor**: mai al navegador ni a
+l'APK (salta RLS a posta). Si la teva clau nova es diu `SUPABASE_SECRET_KEY`,
+també s'accepta aquest nom. El nom de la taula es pot canviar amb
+`LITSNOW_SUPABASE_TABLE` (per defecte `litsnow_sessions`).
 
-1. Entra a <https://console.upstash.com> i crea una base de dades Redis a la
-   regió **eu-central-1** (Frankfurt, la mateixa que Render) amb el pla free.
-2. Obre la base de dades → pestanya **REST API** → **Copy** dels dos valors
-   (`UPSTASH_REDIS_REST_URL` i `UPSTASH_REDIS_REST_TOKEN`). Els noms
-   `UPSTASH_*` també funcionen, així que pots enganxar-los tal qual.
-3. Render → servei `litsnow-web` → **Environment** → afegeix les dues variables
-   amb aquests noms i desa. Render redesplega sol.
+### Crear la taula
 
-El pla free d'Upstash permet 500.000 ordres al mes; cada petició de `/api/*`
-fa una lectura i, quan canvia l'estat, una escriptura: de sobres per a un ús
-personal.
+Al **SQL Editor** del projecte de Supabase (una vegada):
 
-Alternativa: pla `starter` de Render + disc persistent (`disk:` a
-`render.yaml`, muntat per exemple a `/var/data`) i
-`LITSNOW_SESSION_DIR=/var/data/sessions`; llavors no cal Redis. El disc de
-Render no es pot muntar al pla free.
+```sql
+create table if not exists public.litsnow_sessions (
+  id text primary key,
+  snapshot jsonb not null,
+  expires_at timestamptz not null
+);
+
+create index if not exists litsnow_sessions_expires_at_idx
+  on public.litsnow_sessions (expires_at);
+
+-- Ningú no hi arriba amb la clau pública: només el servidor, amb la de servei.
+alter table public.litsnow_sessions enable row level security;
+```
+
+No calen polítiques: amb RLS activada i cap política, la clau `anon` no pot
+llegir ni escriure res, i la clau de servei se salta RLS. El servidor esborra
+soles les files caducades en arrencar.
+
+### Posar les variables a Render
+
+Render → servei `litsnow-web` → **Environment** → afegeix `SUPABASE_URL` i
+`SUPABASE_SERVICE_ROLE_KEY` → desa. Render redesplega sol. El blueprint també
+les demana (`sync: false`), així que pots enganxar-les quan aplica el blueprint.
+
+Al log d'arrencada hi ha d'aparèixer:
+
+```
+[Session] Server-side sessions in supabase <ref>.supabase.co/litsnow_sessions.
+[Session] Sessions are stored remotely and survive deploys, restarts and sleep.
+[Session] Supabase table litsnow_sessions is reachable; sessions are stored there.
+```
+
+Si la taula no existeix o la clau és dolenta, la tercera línia és un avís amb
+l'error exacte de Supabase en lloc de fer veure que tot va bé.
+
+### Alternatives
+
+- **Redis REST** (Upstash i compatibles): `LITSNOW_REDIS_REST_URL` +
+  `LITSNOW_REDIS_REST_TOKEN` (o els noms `UPSTASH_*`). Té prioritat sobre
+  Supabase si hi és.
+- **Disc persistent**: pla `starter` de Render (el free no admet discs) amb
+  `disk:` a `render.yaml` muntat a `/var/data` i
+  `LITSNOW_SESSION_DIR=/var/data/sessions`.
+
+Ordre de selecció: Redis → Supabase → directori local.
 
 ## 3. Crea el servei a Render
 
 1. **New → Blueprint** i tria el repositori que acabes de pujar.
 2. Render llegeix `render.yaml` i proposa el servei `litsnow-web` (pla free,
-   regió Frankfurt, health check `/api/health`). Demanarà els dos valors de
-   Redis: enganxa-hi els d'Upstash i aplica el blueprint.
+   regió Frankfurt, health check `/api/health`). Demanarà les dues variables de
+   Supabase: enganxa-hi les del projecte i aplica el blueprint.
 3. `SESSION_SECRET` la genera Render una sola vegada i la manté entre
    desplegaments; no l'has de tocar (si la canvies, tothom queda desconnectat).
 
 El pla free s'adorm al cap de 15 minuts sense visites i la primera petició
-després triga uns 30-60 segons a respondre. Amb les sessions a Redis, adormir-se
-o redesplegar ja no tanca la sessió de ningú.
+després triga uns 30-60 segons a respondre. Amb les sessions a Supabase,
+adormir-se o redesplegar ja no tanca la sessió de ningú.
 
 ## 4. Variables
 
@@ -67,8 +102,8 @@ o redesplegar ja no tanca la sessió de ningú.
 | --- | --- |
 | `NODE_ENV` | `production` (al blueprint) |
 | `SESSION_SECRET` | generada per Render |
-| `LITSNOW_REDIS_REST_URL` | URL REST d'Upstash |
-| `LITSNOW_REDIS_REST_TOKEN` | token REST d'Upstash |
+| `SUPABASE_URL` | URL del projecte de Supabase |
+| `SUPABASE_SERVICE_ROLE_KEY` | clau de servei (o `SUPABASE_SECRET_KEY`) del projecte |
 | `OPENNOW_ORIGIN` | opcional: si no hi és, s'usa `RENDER_EXTERNAL_URL` |
 | `OPENNOW_DATA_DIR` | `/tmp/opennow-data` (memòria cau de catàleg i miniatures) |
 
@@ -83,14 +118,11 @@ en un directori temporal: es reconstrueix sola.
 curl -s https://<servei>.onrender.com/api/health
 ```
 
-Al log d'arrencada hi ha d'aparèixer:
-
-```
-[Session] Server-side sessions in redis <host>.
-[Session] Sessions are stored remotely and survive deploys, restarts and sleep.
-```
-
 Obre `https://<servei>.onrender.com`, inicia sessió amb el QR i mira que el
 WebSocket de `/api/signaling` no es tanqui amb codi 4401 (sessió absent). Fes un
 desplegament o espera que el servei s'adormi: en tornar, la sessió s'ha de
 mantenir. Rotar `SESSION_SECRET` desconnecta tothom a l'instant.
+
+Per veure-ho des de Supabase, a **Table Editor** → `litsnow_sessions` hi ha
+d'haver una fila per navegador connectat, amb el `snapshot` i la data de
+caducitat.

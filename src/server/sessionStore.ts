@@ -199,6 +199,82 @@ export function createFileSessionPersistence(directory: string): SessionPersiste
   };
 }
 
+/** A store that lives outside this process, expressed as three operations. */
+interface RemoteBackend {
+  readonly location: string;
+  load(id: string): Promise<StoredSession | null>;
+  save(id: string, record: StoredSession): Promise<void>;
+  remove(id: string): Promise<void>;
+}
+
+/**
+ * Shared plumbing for remote stores: a small write-through cache, so the next
+ * request sees a change immediately and a brief outage does not sign anyone
+ * out, plus the guarantee that a read never overtakes a write from this
+ * process.
+ */
+function createRemoteSessionPersistence(backend: RemoteBackend): SessionPersistence {
+  const CACHE_LIMIT = 500;
+  const cache = new Map<string, StoredSession>();
+  const pending = new Map<string, Promise<void>>();
+
+  const remember = (id: string, record: StoredSession): void => {
+    cache.delete(id);
+    cache.set(id, record);
+    while (cache.size > CACHE_LIMIT) {
+      const oldest = cache.keys().next().value;
+      if (oldest === undefined) break;
+      cache.delete(oldest);
+    }
+  };
+
+  return {
+    location: backend.location,
+    durable: true,
+    async read(id) {
+      // A write from the request that just finished must not lose to this read.
+      const inFlight = pending.get(id);
+      if (inFlight) await inFlight;
+      const cached = cache.get(id);
+      if (cached) {
+        if (cached.expiresAt <= Date.now()) {
+          cache.delete(id);
+          return null;
+        }
+        return cached.snapshot;
+      }
+      const record = await backend.load(id);
+      if (!record) return null;
+      if (record.expiresAt <= Date.now()) return null;
+      remember(id, record);
+      return record.snapshot;
+    },
+    write(id, snapshot) {
+      const record: StoredSession = { expiresAt: Date.now() + SESSION_TTL_MS, snapshot };
+      remember(id, record);
+      const task = backend.save(id, record).catch((error: unknown) => {
+        console.warn(
+          `[Session] Could not store the session in ${backend.location}; keeping it in memory for now.`,
+          error,
+        );
+      });
+      pending.set(id, task);
+      void task.finally(() => {
+        if (pending.get(id) === task) pending.delete(id);
+      });
+      return task;
+    },
+    async destroy(id) {
+      cache.delete(id);
+      try {
+        await backend.remove(id);
+      } catch (error) {
+        console.warn(`[Session] Could not delete the session in ${backend.location}; it expires on its own.`, error);
+      }
+    },
+  };
+}
+
 export interface RedisSessionOptions {
   /** REST endpoint, e.g. https://eu1-xyz.upstash.io (no trailing slash needed). */
   url: string;
@@ -208,23 +284,24 @@ export interface RedisSessionOptions {
   timeoutMs?: number;
 }
 
+function hostOf(url: string): string {
+  try {
+    return new URL(url).host;
+  } catch {
+    // Keep the raw value for the log; the first request will show the error.
+    return url;
+  }
+}
+
 /**
- * Sessions in a Redis REST endpoint (Upstash and compatible providers). This is
- * what keeps sign-ins alive on a host whose own filesystem is thrown away on
- * every deploy and cold start: the state is a plain HTTP GET/SET, so no driver
- * and no long-lived connection is needed.
- *
- * Writes are remembered in a small in-process cache so the very next request
- * (and any request after a transient outage) still sees the session.
+ * Sessions in a Redis REST endpoint (Upstash and compatible providers): a plain
+ * HTTP GET/SET per session, no driver and no long-lived connection, with the
+ * TTL handled by Redis itself.
  */
 export function createRedisSessionPersistence(options: RedisSessionOptions): SessionPersistence {
   const endpoint = options.url.trim().replace(/\/+$/, "");
   const prefix = options.prefix ?? "litsnow:session:";
   const timeoutMs = options.timeoutMs ?? 5000;
-  const CACHE_LIMIT = 500;
-
-  const cache = new Map<string, StoredSession>();
-  const pending = new Map<string, Promise<void>>();
 
   const command = async (args: Array<string | number>): Promise<unknown> => {
     const response = await fetch(endpoint, {
@@ -244,38 +321,9 @@ export function createRedisSessionPersistence(options: RedisSessionOptions): Ses
 
   const keyFor = (id: string): string => `${prefix}${id}`;
 
-  const remember = (id: string, record: StoredSession): void => {
-    cache.delete(id);
-    cache.set(id, record);
-    while (cache.size > CACHE_LIMIT) {
-      const oldest = cache.keys().next().value;
-      if (oldest === undefined) break;
-      cache.delete(oldest);
-    }
-  };
-
-  let host = endpoint;
-  try {
-    host = new URL(endpoint).host;
-  } catch {
-    // Keep the raw value for the log; the first request will show the error.
-  }
-
-  return {
-    location: `redis ${host}`,
-    durable: true,
-    async read(id) {
-      // A write from the request that just finished must not lose to this read.
-      const inFlight = pending.get(id);
-      if (inFlight) await inFlight;
-      const cached = cache.get(id);
-      if (cached) {
-        if (cached.expiresAt <= Date.now()) {
-          cache.delete(id);
-          return null;
-        }
-        return cached.snapshot;
-      }
+  return createRemoteSessionPersistence({
+    location: `redis ${hostOf(endpoint)}`,
+    async load(id) {
       const raw = await command(["GET", keyFor(id)]);
       if (typeof raw !== "string") return null;
       let record: unknown;
@@ -284,39 +332,116 @@ export function createRedisSessionPersistence(options: RedisSessionOptions): Ses
       } catch {
         return null;
       }
-      if (!isStoredSession(record) || record.expiresAt <= Date.now()) return null;
-      remember(id, record);
-      return record.snapshot;
+      return isStoredSession(record) ? record : null;
     },
-    write(id, snapshot) {
-      const record: StoredSession = { expiresAt: Date.now() + SESSION_TTL_MS, snapshot };
-      remember(id, record);
-      const task = command([
+    async save(id, record) {
+      await command([
         "SET",
         keyFor(id),
         JSON.stringify(record),
         "EX",
         Math.round(SESSION_TTL_MS / 1000),
-      ])
-        .then(() => undefined)
-        .catch((error: unknown) => {
-          console.warn("[Session] Could not store the session remotely; keeping it in memory for now.", error);
-        });
-      pending.set(id, task);
-      void task.finally(() => {
-        if (pending.get(id) === task) pending.delete(id);
-      });
-      return task;
+      ]);
     },
-    async destroy(id) {
-      cache.delete(id);
-      try {
-        await command(["DEL", keyFor(id)]);
-      } catch (error) {
-        console.warn("[Session] Could not delete the remote session; it expires on its own.", error);
-      }
+    async remove(id) {
+      await command(["DEL", keyFor(id)]);
+    },
+  });
+}
+
+export interface SupabaseSessionOptions {
+  /** Project URL, e.g. https://abcdefgh.supabase.co. */
+  url: string;
+  /** Service-role (or new secret) key. Server-side only; never ship it to a browser. */
+  key: string;
+  /** Table name, default `litsnow_sessions`. */
+  table?: string;
+  timeoutMs?: number;
+}
+
+const SUPABASE_DEFAULT_TABLE = "litsnow_sessions";
+
+/**
+ * Sessions in a Supabase project, through its PostgREST endpoint. One row per
+ * session with the tokens as `jsonb`, so the state survives deploys and can be
+ * inspected like any other table. Use the service-role key (or the new
+ * `sb_secret_…` key): the table is written by the server only.
+ */
+export function createSupabaseSessionPersistence(options: SupabaseSessionOptions): SessionPersistence {
+  const base = options.url.trim().replace(/\/+$/, "");
+  const table = (options.table ?? SUPABASE_DEFAULT_TABLE).trim() || SUPABASE_DEFAULT_TABLE;
+  const timeoutMs = options.timeoutMs ?? 8000;
+
+  const rest = async (query: string, init: RequestInit = {}): Promise<unknown> => {
+    const response = await fetch(`${base}/rest/v1/${table}${query}`, {
+      ...init,
+      headers: {
+        apikey: options.key,
+        Authorization: `Bearer ${options.key}`,
+        "Content-Type": "application/json",
+        ...(init.headers as Record<string, string> | undefined),
+      },
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+    const body = await response.text();
+    if (!response.ok) {
+      const detail = body.replace(/\s+/g, " ").trim().slice(0, 200);
+      throw new Error(`Supabase answered ${response.status}${detail ? ` (${detail})` : ""}`);
+    }
+    return body ? JSON.parse(body) : null;
+  };
+
+  const backend: RemoteBackend = {
+    location: `supabase ${hostOf(base)}/${table}`,
+    async load(id) {
+      const rows = await rest(`?id=eq.${encodeURIComponent(id)}&select=snapshot,expires_at`);
+      if (!Array.isArray(rows) || rows.length === 0) return null;
+      const row = rows[0] as { snapshot?: unknown; expires_at?: unknown };
+      if (typeof row.expires_at !== "string") return null;
+      const expiresAt = Date.parse(row.expires_at);
+      if (!Number.isFinite(expiresAt)) return null;
+      const record: unknown = { expiresAt, snapshot: row.snapshot };
+      return isStoredSession(record) ? record : null;
+    },
+    async save(id, record) {
+      await rest("", {
+        method: "POST",
+        headers: { Prefer: "resolution=merge-duplicates,return=minimal" },
+        body: JSON.stringify([
+          {
+            id,
+            snapshot: record.snapshot,
+            expires_at: new Date(record.expiresAt).toISOString(),
+          },
+        ]),
+      });
+    },
+    async remove(id) {
+      await rest(`?id=eq.${encodeURIComponent(id)}`, {
+        method: "DELETE",
+        headers: { Prefer: "return=minimal" },
+      });
     },
   };
+
+  // Say out loud whether this project is ready: a missing table or a wrong key
+  // would otherwise look like "everyone got signed out again".
+  void (async () => {
+    try {
+      await rest("?select=id&limit=1");
+      console.log(`[Session] Supabase table ${table} is reachable; sessions are stored there.`);
+      await rest(`?expires_at=lt.${encodeURIComponent(new Date().toISOString())}`, {
+        method: "DELETE",
+        headers: { Prefer: "return=minimal" },
+      }).catch(() => undefined);
+    } catch (error) {
+      console.warn(
+        `[Session] Supabase table ${table} is not usable yet: ${error instanceof Error ? error.message : String(error)}. Create it with the SQL in RENDER.md; until then sign-ins will not survive a restart.`,
+      );
+    }
+  })();
+
+  return createRemoteSessionPersistence(backend);
 }
 
 function firstEnv(...names: string[]): string {
@@ -332,9 +457,9 @@ function sessionDirectory(): string {
 }
 
 /**
- * Remote Redis when both variables are present, otherwise the local directory.
- * Upstash's own variable names work too, so copying them from its dashboard is
- * enough to make the deployed server keep sessions across deploys.
+ * First configured remote store wins: Redis REST, then Supabase, then the local
+ * directory. Upstash's own variable names work too, so copying them from its
+ * dashboard is enough.
  */
 export function sessionPersistenceFromEnv(): SessionPersistence {
   const redisUrl = firstEnv("LITSNOW_REDIS_REST_URL", "UPSTASH_REDIS_REST_URL");
@@ -344,9 +469,30 @@ export function sessionPersistenceFromEnv(): SessionPersistence {
   }
   if (redisUrl || redisToken) {
     console.warn(
-      "[Session] Redis REST needs both LITSNOW_REDIS_REST_URL and LITSNOW_REDIS_REST_TOKEN. Using the local directory for now.",
+      "[Session] Redis REST needs both LITSNOW_REDIS_REST_URL and LITSNOW_REDIS_REST_TOKEN. Ignoring it.",
     );
   }
+
+  const supabaseUrl = firstEnv("SUPABASE_URL", "LITSNOW_SUPABASE_URL");
+  const supabaseKey = firstEnv(
+    "SUPABASE_SERVICE_ROLE_KEY",
+    "SUPABASE_SECRET_KEY",
+    "SUPABASE_SERVICE_KEY",
+    "LITSNOW_SUPABASE_KEY",
+  );
+  if (supabaseUrl && supabaseKey) {
+    return createSupabaseSessionPersistence({
+      url: supabaseUrl,
+      key: supabaseKey,
+      table: firstEnv("LITSNOW_SUPABASE_TABLE") || SUPABASE_DEFAULT_TABLE,
+    });
+  }
+  if (supabaseUrl || supabaseKey) {
+    console.warn(
+      "[Session] Supabase needs both SUPABASE_URL and a secret key (SUPABASE_SERVICE_ROLE_KEY or SUPABASE_SECRET_KEY). Ignoring it.",
+    );
+  }
+
   return createFileSessionPersistence(sessionDirectory());
 }
 
@@ -360,11 +506,14 @@ console.log(
 console.log(`[Session] Server-side sessions in ${sessionPersistence.location}.`);
 if (!sessionPersistence.durable) {
   console.warn("[Session] This store lives in memory only: every restart signs everyone out.");
-} else if (sessionPersistence.location.startsWith("redis")) {
+} else if (
+  sessionPersistence.location.startsWith("redis") ||
+  sessionPersistence.location.startsWith("supabase")
+) {
   console.log("[Session] Sessions are stored remotely and survive deploys, restarts and sleep.");
 } else if (process.env.RENDER === "true") {
   console.warn(
-    "[Session] This filesystem is ephemeral, so every deploy or wake-up signs everyone out unless the directory is a mounted disk. Set LITSNOW_REDIS_REST_URL/LITSNOW_REDIS_REST_TOKEN (or mount a disk and point LITSNOW_SESSION_DIR at it).",
+    "[Session] This filesystem is ephemeral, so every deploy or wake-up signs everyone out unless the directory is a mounted disk. Set SUPABASE_URL + SUPABASE_SERVICE_ROLE_KEY (or LITSNOW_REDIS_REST_URL/LITSNOW_REDIS_REST_TOKEN, or mount a disk and point LITSNOW_SESSION_DIR at it).",
   );
 }
 
@@ -502,5 +651,6 @@ export const sessionInternals = {
   createMemorySessionPersistence,
   createFileSessionPersistence,
   createRedisSessionPersistence,
+  createSupabaseSessionPersistence,
   sessionPersistenceFromEnv,
 };
