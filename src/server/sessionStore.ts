@@ -29,6 +29,11 @@ if (process.env.NODE_ENV === "production" && (!configuredSecret || configuredSec
 
 // Development sessions intentionally expire whenever the server restarts.
 const sessionSecret = configuredSecret || randomBytes(32).toString("base64url");
+console.log(
+  configuredSecret
+    ? "[Session] SESSION_SECRET is set; sign-ins survive restarts."
+    : "[Session] No SESSION_SECRET in development; sign-ins end with this process.",
+);
 const encryptionKey = createHash("sha256").update(sessionSecret).digest();
 
 function parseCookies(value: string | undefined): Record<string, string> {

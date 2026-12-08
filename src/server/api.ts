@@ -226,14 +226,27 @@ export function registerApi(app: Express): void {
   app.post("/api/stream/stop", asyncRoute(async (request, response) => {
     const state = getSession(request, response);
     const input = request.body as SessionStopRequest;
-    if (!state.ownsActiveSession(input.sessionId)) {
-      throw Object.assign(new Error("This stream does not belong to the current browser session."), { statusCode: 403 });
-    }
     const auth = await state.requireAuth();
+    const token = auth.tokens.idToken ?? auth.tokens.accessToken;
+    const streamingBaseUrl = input.streamingBaseUrl ?? auth.provider.streamingServiceUrl;
+
+    if (!state.ownsActiveSession(input.sessionId)) {
+      // Signing in again, a restart with a new session secret, or a trimmed
+      // cookie can all forget which seats this browser launched. Leaking a
+      // running seat burns the account's playtime until it expires, so trust
+      // CloudMatch: only stop it when this account is really running it.
+      const sessions = await getActiveSessions(token, streamingBaseUrl);
+      const stillRunning = sessions.some((entry) => entry.sessionId === input.sessionId);
+      if (!stillRunning) {
+        throw Object.assign(new Error("This stream does not belong to the current browser session."), { statusCode: 403 });
+      }
+      console.log(`[Stream] Recovered ownership of running session ${input.sessionId} from CloudMatch`);
+    }
+
     await stopSession({
       ...input,
-      token: auth.tokens.idToken ?? auth.tokens.accessToken,
-      streamingBaseUrl: input.streamingBaseUrl ?? auth.provider.streamingServiceUrl,
+      token,
+      streamingBaseUrl,
     });
     state.removeActiveSession(input.sessionId);
     response.status(204).end();
