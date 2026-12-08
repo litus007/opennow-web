@@ -1,6 +1,37 @@
 {
   "common": {
-    "loading": "Loading..."
+    "loading": "Loading...",
+    "close": "Close"
+  },
+  "sessionVerdict": {
+    "kicker": "How the session went",
+    "duration": "Duration",
+    "loss": "Loss",
+    "jitter": "Jitter",
+    "fps": "FPS (average / worst)",
+    "resolution": "Actual resolution",
+    "codec": "Codec",
+    "apply": "Drop to {{profile}} ({{bitrate}} Mbps)",
+    "keep": "Not now",
+    "close": "Close",
+    "issues": {
+      "loss": {
+        "title": "The profile was too much",
+        "body": "Packets were being lost during the session (up to {{loss}}%). Less bitrate usually makes the stream steadier."
+      },
+      "jitter": {
+        "title": "Your line was unstable",
+        "body": "Jitter reached {{jitter}} ms, so the picture stutters even when the average looks fine. Lowering the bitrate helps."
+      },
+      "fps": {
+        "title": "It never reached the requested FPS",
+        "body": "You averaged {{fps}} fps, below what you asked for. The decoder or the network probably could not keep up."
+      },
+      "stable": {
+        "title": "Clean session",
+        "body": "The connection handled the profile well: little loss, low jitter and the expected FPS."
+      }
+    }
   },
   "app": {
     "name": "Litsnow",

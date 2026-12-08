@@ -101,6 +101,9 @@ import {
   toLoadingStatus,
 } from "./lib/sessionState";
 import { defaultDiagnostics, mergeNativeStreamStats } from "./lib/streamDiagnostics";
+import { SessionVerdictTracker, type SessionVerdict } from "./lib/sessionVerdict";
+import { SessionVerdictCard } from "./components/SessionVerdictCard";
+import type { PreflightProfile } from "./lib/streamPreflight";
 import { applyAccentColor, applyTheme, applyTranslucentUI } from "./lib/uiCustomization";
 import { useTranslation } from "./i18n";
 
@@ -254,6 +257,10 @@ export function App(): JSX.Element {
     diagnosticsStore,
     (stats) => stats.nativeRendererActive || stats.framesDecoded > 0,
   );
+  const verdictTrackerRef = useRef<SessionVerdictTracker | null>(null);
+  const verdictTracker =
+    verdictTrackerRef.current ?? (verdictTrackerRef.current = new SessionVerdictTracker());
+  const [sessionVerdict, setSessionVerdict] = useState<SessionVerdict | null>(null);
 
   // Stream State
   const [session, setSession] = useState<SessionInfo | null>(null);
@@ -647,6 +654,14 @@ export function App(): JSX.Element {
     setLocalSessionTimerWarning(null);
     resetStatsOverlayToPreference();
     nativeStreamingRef.current = false;
+
+    // Close the loop: turn the statistics of the finished session into a verdict.
+    const verdict = verdictTracker.finish(settings);
+    verdictTracker.reset();
+    if (verdict) {
+      setSessionVerdict(verdict);
+    }
+
     diagnosticsStore.set(defaultDiagnostics());
 
     if (!options?.keepStreamingContext) {
@@ -664,9 +679,20 @@ export function App(): JSX.Element {
     }
     runtimeSnapshotRef.current = null;
     clearRuntimeSnapshot();
-  }, [diagnosticsStore, resetStatsOverlayToPreference, settings.discordRichPresence]);
+  }, [
+    diagnosticsStore,
+    resetStatsOverlayToPreference,
+    settings,
+    verdictTracker,
+  ]);
 
   resetLaunchRuntimeRef.current = resetLaunchRuntime;
+
+  useEffect(() => {
+    return diagnosticsStore.subscribe(() => {
+      verdictTracker.ingest(diagnosticsStore.getSnapshot());
+    });
+  }, [diagnosticsStore, verdictTracker]);
 
   const markDiscordStreamStarted = useCallback((): void => {
     if (!settings.discordRichPresence) {
@@ -3275,6 +3301,13 @@ export function App(): JSX.Element {
     }
   }, [endPlaytimeSession, markExplicitSignalingShutdown, refreshNavbarActiveSession, resetLaunchRuntime, resolveExitPrompt, stopSessionByTarget, streamingGame]);
 
+  const handleApplyVerdictProfile = useCallback((profile: PreflightProfile): void => {
+    void updateSetting("resolution", profile.resolution);
+    void updateSetting("fps", profile.fps);
+    void updateSetting("maxBitrateMbps", profile.maxBitrateMbps);
+    setSessionVerdict(null);
+  }, [updateSetting]);
+
   const handleDismissLaunchError = useCallback(async () => {
     markExplicitSignalingShutdown();
     await disconnectSignalingControlled();
@@ -3914,6 +3947,13 @@ export function App(): JSX.Element {
           initialQueueData={queueModalData}
           onConfirm={handleQueueModalConfirm}
           onCancel={handleQueueModalCancel}
+        />
+      )}
+      {sessionVerdict && streamStatus === "idle" && (
+        <SessionVerdictCard
+          verdict={sessionVerdict}
+          onApply={handleApplyVerdictProfile}
+          onDismiss={() => setSessionVerdict(null)}
         />
       )}
       {releaseHighlightsPayload && (

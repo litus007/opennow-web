@@ -10976,3 +10976,107 @@ html[data-streaming="true"] .mascot-corner { display: none; }
 .preflight-metrics { flex-wrap: wrap; row-gap: 4px; }
 .preflight-metric--total strong { color: var(--accent); }
 .preflight-via { font-size: 11.5px; color: color-mix(in srgb, var(--ink) 45%, transparent); }
+
+/* Session verdict, shown when a stream ends */
+.session-verdict {
+  position: fixed;
+  right: 20px;
+  top: 76px;
+  z-index: 60;
+  width: min(380px, calc(100vw - 40px));
+  padding: 16px 18px 14px;
+  border: 1px solid color-mix(in srgb, var(--ink) 14%, transparent);
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--bg-a) 92%, transparent);
+  box-shadow: 0 18px 50px rgb(0 0 0 / 0.35);
+  backdrop-filter: blur(14px);
+}
+
+.session-verdict-close {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border: 0;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--ink) 8%, transparent);
+  color: inherit;
+  cursor: pointer;
+}
+
+.session-verdict-kicker {
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: color-mix(in srgb, var(--ink) 50%, transparent);
+}
+
+.session-verdict-title {
+  margin: 4px 0 6px;
+  font-size: 15.5px;
+  line-height: 1.25;
+}
+
+.session-verdict-body {
+  margin: 0 0 12px;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: color-mix(in srgb, var(--ink) 68%, transparent);
+}
+
+.session-verdict-metrics {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px 10px;
+  margin: 0 0 14px;
+}
+
+.session-verdict-metrics dt {
+  font-size: 10.5px;
+  color: color-mix(in srgb, var(--ink) 45%, transparent);
+}
+
+.session-verdict-metrics dd {
+  margin: 1px 0 0;
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.session-verdict-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.session-verdict-apply,
+.session-verdict-dismiss {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 12px;
+  border-radius: 999px;
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.session-verdict-apply {
+  border: 1px solid color-mix(in srgb, var(--accent) 50%, transparent);
+  background: color-mix(in srgb, var(--accent) 20%, transparent);
+  color: var(--ink);
+}
+
+.session-verdict-apply:hover { background: color-mix(in srgb, var(--accent) 32%, transparent); }
+
+.session-verdict-dismiss {
+  border: 1px solid transparent;
+  background: color-mix(in srgb, var(--ink) 8%, transparent);
+  color: color-mix(in srgb, var(--ink) 75%, transparent);
+}
+
+.session-verdict-dismiss:hover { background: color-mix(in srgb, var(--ink) 14%, transparent); }

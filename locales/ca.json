@@ -1,6 +1,37 @@
 {
   "common": {
-    "loading": "Carregant..."
+    "loading": "Carregant...",
+    "close": "Tanca"
+  },
+  "sessionVerdict": {
+    "kicker": "Com ha anat la sessió",
+    "duration": "Durada",
+    "loss": "Pèrdua",
+    "jitter": "Jitter",
+    "fps": "FPS (mitjana / pitjor)",
+    "resolution": "Resolució real",
+    "codec": "Còdec",
+    "apply": "Baixa a {{profile}} ({{bitrate}} Mbps)",
+    "keep": "Ara no",
+    "close": "Tanca",
+    "issues": {
+      "loss": {
+        "title": "El perfil era massa alt",
+        "body": "Durant la sessió es perdien paquets (fins a {{loss}}%). Amb menys bitrate el stream sol anar més estable."
+      },
+      "jitter": {
+        "title": "La línia anava inestable",
+        "body": "El jitter arribava a {{jitter}} ms, així que la imatge arriba a salts encara que la mitjana sembli bona. Baixar el bitrate ajuda."
+      },
+      "fps": {
+        "title": "No s'arribava als FPS demanats",
+        "body": "La mitjana va ser de {{fps}} fps, per sota del que demanaves. Segurament el decodificador o la xarxa no donaven per tant."
+      },
+      "stable": {
+        "title": "Sessió neta",
+        "body": "La connexió ha aguantat bé el perfil: poca pèrdua, jitter baix i els FPS esperats."
+      }
+    }
   },
   "app": {
     "name": "Litsnow",
