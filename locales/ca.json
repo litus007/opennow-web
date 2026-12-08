@@ -182,6 +182,7 @@
     },
     "status": {
       "restoringSavedSession": "S'està restaurant la sessió desada...",
+      "serverUnreachableRetrying": "No puc contactar amb el servidor de Litsnow. Torno a provar d'aquí a {{seconds}} s; la sessió desada es manté i no caldrà tornar a escanejar el codi QR.",
       "sessionRestoredTokenRefreshed": "Sessió restaurada. Testimoni actualitzat.",
       "tokenRefreshedLoadingAccount": "Testimoni actualitzat. S'està carregant el teu compte...",
       "tokenRefreshFailedUsingSaved": "No s'ha pogut actualitzar el testimoni. S'utilitza el testimoni de sessió desat.",
@@ -326,6 +327,7 @@
       "settingUpRig": "S'està preparant el teu equip de joc...",
       "startingStream": "S'està iniciant l'emissió...",
       "connectingToServer": "S'està connectant al servidor...",
+      "retrying": "S'ha perdut la connexió amb el servidor; s'està tornant a provar ({{attempt}}/{{max}}) i la cua es manté.",
       "settingUpStream": "S'està preparant l'emissió...",
       "loading": "Carregant..."
     },

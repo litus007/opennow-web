@@ -182,6 +182,7 @@
     },
     "status": {
       "restoringSavedSession": "Restoring saved session...",
+      "serverUnreachableRetrying": "I cannot reach the Litsnow server. Retrying in {{seconds}} s; your saved session stays and you will not need to scan the QR code again.",
       "sessionRestoredTokenRefreshed": "Session restored. Token refreshed.",
       "tokenRefreshedLoadingAccount": "Token refreshed. Loading your account...",
       "tokenRefreshFailedUsingSaved": "Token refresh failed. Using saved session token.",
@@ -326,6 +327,7 @@
       "settingUpRig": "Setting up your gaming rig...",
       "startingStream": "Starting stream...",
       "connectingToServer": "Connecting to server...",
+      "retrying": "Lost the connection to the server; retrying ({{attempt}}/{{max}}) and keeping your place in the queue.",
       "settingUpStream": "Setting up stream...",
       "loading": "Loading..."
     },

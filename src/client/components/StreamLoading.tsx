@@ -1,4 +1,4 @@
-import { Cpu, Monitor, Radio, Wifi, X, XCircle } from "lucide-react";
+import { Cpu, Monitor, Radio, RefreshCw, Wifi, X, XCircle } from "lucide-react";
 import { useEffect, useState } from "react";
 import type { JSX, Ref } from "react";
 import { m } from "motion/react";
@@ -40,6 +40,8 @@ export interface StreamLoadingProps {
     code?: string;
     actionLabel?: string;
   };
+  /** Set while a failed poll is being retried, so the wait does not look stuck. */
+  retrying?: { attempt: number; max: number } | null;
   onAdPlaybackEvent?: (event: QueueAdPlaybackEvent, adId: string) => void;
   adPreviewRef?: Ref<QueueAdPreviewHandle>;
   onErrorAction?: () => void;
@@ -130,6 +132,7 @@ export function StreamLoading({
   activeAd,
   activeAdMediaUrl,
   error,
+  retrying,
   onAdPlaybackEvent,
   adPreviewRef,
   onErrorAction,
@@ -218,6 +221,12 @@ export function StreamLoading({
           <div className="sload-status-text">
             <p className="sload-message" role="status" aria-live="polite">{statusMessage}</p>
             {!hasError && <p className="sload-detail">{getPhaseDetail(t, status)}</p>}
+            {!hasError && retrying && (
+              <p className="sload-retry" role="status" aria-live="polite">
+                <RefreshCw size={12} className="sload-retry-icon" />
+                <span>{t("streamLoading.status.retrying", { attempt: retrying.attempt, max: retrying.max })}</span>
+              </p>
+            )}
             {hasError && error && (
               <>
                 <p className="sload-error-title">{error.title}</p>

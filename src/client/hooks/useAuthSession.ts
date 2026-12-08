@@ -143,86 +143,87 @@ export function useAuthSession({
     if (hasInitializedRef.current) return;
     hasInitializedRef.current = true;
 
-    const initialize = async (attempt = 0): Promise<void> => {
-      try {
-        // A freshly woken server can answer the first requests with a gateway
-        // error, which used to leave the login screen without any provider to
-        // choose. Retry the bootstrap calls instead of giving up at once.
-        const loadedSettings = await withRetry(() => window.openNow.getSettings(), 3);
-        const loadedSessionProxyUrl = getEnabledSessionProxyUrl(loadedSettings);
-        onBootstrapSettings(loadedSettings, loadedSessionProxyUrl);
-
-        setStartupStatusMessage(t("auth.status.restoringSavedSession"));
-        const providerList = await withRetry(() => window.openNow.getLoginProviders(), 5);
-        // Publish the provider list as soon as it exists, so a later failure
-        // cannot leave the login screen without anything to choose.
-        setProviders(providerList);
-        const sessionResult = await withRetry(() => window.openNow.getAuthSession(), 3);
-        const accounts = await window.openNow.getSavedAccounts();
-        const persistedSession = sessionResult.session;
-
-        if (sessionResult.refresh.outcome === "refreshed") {
-          setStartupRefreshNotice({
-            tone: "success",
-            text: t("auth.status.sessionRestoredTokenRefreshed"),
-          });
-          setStartupStatusMessage(t("auth.status.tokenRefreshedLoadingAccount"));
-        } else if (sessionResult.refresh.outcome === "failed") {
-          setStartupRefreshNotice({
-            tone: "warn",
-            text: t("auth.status.tokenRefreshFailedUsingSaved"),
-          });
-          setStartupStatusMessage(t("auth.status.tokenRefreshFailedContinuing"));
-        } else if (sessionResult.refresh.outcome === "missing_refresh_token") {
-          setStartupStatusMessage(t("auth.status.missingRefreshTokenContinuing"));
-        } else if (persistedSession) {
-          setStartupStatusMessage(t("auth.status.sessionRestored"));
-        } else {
-          setStartupStatusMessage(t("auth.status.noSavedSessionFound"));
-        }
-
+    const initialize = async (): Promise<void> => {
+      for (let attempt = 0; ; attempt += 1) {
         try {
-          const raw = localStorage.getItem(VARIANT_SELECTION_LOCALSTORAGE_KEY);
-          if (raw) {
-            const parsed = JSON.parse(raw);
-            if (parsed && typeof parsed === "object") {
-              onBootstrapVariantSelections(parsed as Record<string, string>);
-            }
-          }
-        } catch {
-          // ignore parse/storage errors
-        }
+          // A freshly woken server can answer the first requests with a gateway
+          // error, which used to leave the login screen without any provider to
+          // choose. Retry the bootstrap calls instead of giving up at once.
+          const loadedSettings = await withRetry(() => window.openNow.getSettings(), 3);
+          const loadedSessionProxyUrl = getEnabledSessionProxyUrl(loadedSettings);
+          onBootstrapSettings(loadedSettings, loadedSessionProxyUrl);
 
-        const persistedRuntimeSnapshot = loadRuntimeSnapshot();
-        onBootstrapRuntimeSnapshot(persistedRuntimeSnapshot);
-
-        setProviders(providerList);
-        setAuthSession(persistedSession);
-        setSavedAccounts(accounts);
-
-        const activeProviderId = persistedSession?.provider?.idpId ?? providerList[0]?.idpId ?? "";
-        setProviderIdpId(activeProviderId);
-
-        if (persistedSession) {
-          const hydrated = hydrateCatalogSnapshot(persistedSession, loadedSessionProxyUrl);
-          void loadSessionRuntimeData(persistedSession, { background: hydrated !== null, proxyUrl: loadedSessionProxyUrl });
-        } else {
-          clearSessionCatalog("no-session");
-        }
-
-        setIsInitializing(false);
-      } catch (error) {
-        console.error("Initialization failed:", error);
-        // A deploy in progress or a sleeping instance can answer with a gateway
-        // error for a while; keep trying instead of stranding an empty screen.
-        if (attempt < 12) {
           setStartupStatusMessage(t("auth.status.restoringSavedSession"));
-          await sleep(5000);
-          await initialize(attempt + 1);
+          const providerList = await withRetry(() => window.openNow.getLoginProviders(), 5);
+          // Publish the provider list as soon as it exists, so a later failure
+          // cannot leave the login screen without anything to choose.
+          setProviders(providerList);
+          const sessionResult = await withRetry(() => window.openNow.getAuthSession(), 3);
+          const accounts = await window.openNow.getSavedAccounts();
+          const persistedSession = sessionResult.session;
+
+          if (sessionResult.refresh.outcome === "refreshed") {
+            setStartupRefreshNotice({
+              tone: "success",
+              text: t("auth.status.sessionRestoredTokenRefreshed"),
+            });
+            setStartupStatusMessage(t("auth.status.tokenRefreshedLoadingAccount"));
+          } else if (sessionResult.refresh.outcome === "failed") {
+            setStartupRefreshNotice({
+              tone: "warn",
+              text: t("auth.status.tokenRefreshFailedUsingSaved"),
+            });
+            setStartupStatusMessage(t("auth.status.tokenRefreshFailedContinuing"));
+          } else if (sessionResult.refresh.outcome === "missing_refresh_token") {
+            setStartupStatusMessage(t("auth.status.missingRefreshTokenContinuing"));
+          } else if (persistedSession) {
+            setStartupStatusMessage(t("auth.status.sessionRestored"));
+          } else {
+            setStartupStatusMessage(t("auth.status.noSavedSessionFound"));
+          }
+
+          try {
+            const raw = localStorage.getItem(VARIANT_SELECTION_LOCALSTORAGE_KEY);
+            if (raw) {
+              const parsed = JSON.parse(raw);
+              if (parsed && typeof parsed === "object") {
+                onBootstrapVariantSelections(parsed as Record<string, string>);
+              }
+            }
+          } catch {
+            // ignore parse/storage errors
+          }
+
+          const persistedRuntimeSnapshot = loadRuntimeSnapshot();
+          onBootstrapRuntimeSnapshot(persistedRuntimeSnapshot);
+
+          setProviders(providerList);
+          setAuthSession(persistedSession);
+          setSavedAccounts(accounts);
+
+          const activeProviderId = persistedSession?.provider?.idpId ?? providerList[0]?.idpId ?? "";
+          setProviderIdpId(activeProviderId);
+
+          if (persistedSession) {
+            const hydrated = hydrateCatalogSnapshot(persistedSession, loadedSessionProxyUrl);
+            void loadSessionRuntimeData(persistedSession, { background: hydrated !== null, proxyUrl: loadedSessionProxyUrl });
+          } else {
+            clearSessionCatalog("no-session");
+          }
+
+          setIsInitializing(false);
           return;
+        } catch (error) {
+          console.error("Initialization failed:", error);
+          // A deploy, a sleeping instance or a gateway error is not a logout: the
+          // stored cookie is still valid. Giving up used to drop the user on the
+          // QR screen, so keep retrying and say what is happening instead.
+          const delayMs = Math.min(20_000, 2_000 * 2 ** Math.min(attempt, 4));
+          setStartupStatusMessage(t("auth.status.serverUnreachableRetrying", {
+            seconds: Math.round(delayMs / 1000),
+          }));
+          await sleep(delayMs);
         }
-        setStartupStatusMessage(t("auth.status.sessionRestoreFailed"));
-        setIsInitializing(false);
       }
     };
 

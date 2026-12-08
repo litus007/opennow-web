@@ -4,7 +4,7 @@ import { resolve } from "node:path";
 import express from "express";
 
 import { registerApi } from "./api";
-import { SessionError } from "./gfn/errorCodes";
+import { errorPayload, httpStatusForError } from "./errorHandler";
 import { attachSignalingBridge } from "./signalingBridge";
 import { cacheManager } from "./services/cacheManager";
 import { cookieSessionMiddleware } from "./sessionStore";
@@ -63,38 +63,9 @@ if (process.env.NODE_ENV === "production") {
 }
 
 app.use((error: unknown, _request: express.Request, response: express.Response, _next: express.NextFunction) => {
-  // SessionError carries NVIDIA's own numeric code in `statusCode` (e.g. 3 for
-  // an upstream timeout). That is not an HTTP status: using it crashed
-  // response.status() and every upstream hiccup surfaced as a bare 500.
-  const sessionError = error instanceof SessionError ? error : null;
-  let status = 500;
-  if (sessionError) {
-    if (sessionError.needsReauth()) {
-      status = 401;
-    } else if (sessionError.httpStatus >= 400 && sessionError.httpStatus < 600) {
-      status = sessionError.httpStatus;
-    } else {
-      // CloudMatch answered with an error of its own (or with HTTP 200 and a
-      // non-success requestStatus): report it as a bad upstream, not as ours.
-      status = 502;
-    }
-  } else if (
-    typeof error === "object"
-    && error
-    && "statusCode" in error
-    && typeof error.statusCode === "number"
-    && error.statusCode >= 400
-    && error.statusCode < 600
-  ) {
-    status = error.statusCode;
-  }
-
-  const message = error instanceof Error ? error.message : "Unexpected server error.";
+  const status = httpStatusForError(error);
   if (status >= 500) console.error("[Server]", error);
-  response.status(status).json({
-    error: message,
-    ...(sessionError ? { title: sessionError.title, code: sessionError.gfnErrorCode } : {}),
-  });
+  response.status(status).json(errorPayload(error));
 });
 
 await cacheManager.initialize();

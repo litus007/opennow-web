@@ -57,9 +57,18 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
     throw new NetworkError();
   }
   if (!response.ok) {
-    const payload = await response.json().catch(() => null) as { error?: string } | null;
-    const error = new Error(payload?.error ?? `Request failed (${response.status})`) as Error & { status?: number };
+    const payload = await response.json().catch(() => null) as
+      { error?: string; title?: string; code?: number } | null;
+    // Keep the server's own words and GFN code, so the loading screen can show
+    // the real reason instead of "Request failed (502)".
+    const error = new Error(payload?.error ?? `Request failed (${response.status})`) as Error & {
+      status?: number;
+      title?: string;
+      gfnErrorCode?: number;
+    };
     error.status = response.status;
+    if (typeof payload?.title === "string") error.title = payload.title;
+    if (typeof payload?.code === "number") error.gfnErrorCode = payload.code;
     throw error;
   }
   if (response.status === 204) return undefined as T;

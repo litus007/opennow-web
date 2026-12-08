@@ -10298,6 +10298,31 @@ button.game-card-store-chip.owned.active:hover {
   line-height: 1.5;
 }
 
+.sload-retry {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 2px 0 0;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(255, 196, 92, 0.12);
+  color: rgba(255, 214, 138, 0.92);
+  font-size: 0.78rem;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.sload-retry-icon {
+  flex: none;
+  animation: sload-retry-spin 1.6s linear infinite;
+}
+
+@keyframes sload-retry-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
 .sload-telemetry {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));

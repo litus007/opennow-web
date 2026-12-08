@@ -321,6 +321,7 @@ export function App(): JSX.Element {
   const [isResumingNavbarSession, setIsResumingNavbarSession] = useState(false);
   const [isTerminatingNavbarSession, setIsTerminatingNavbarSession] = useState(false);
   const [launchError, setLaunchError] = useState<LaunchErrorState | null>(null);
+  const [pollRetry, setPollRetry] = useState<{ attempt: number; max: number } | null>(null);
   const [settingsFocusSection, setSettingsFocusSection] = useState<SettingsSectionId | undefined>();
   const [pendingDirectLaunchRequest, setPendingDirectLaunchRequest] = useState<DirectLaunchRequest | null>(null);
   // Argument-driven launches always use the console (big picture) experience for this run,
@@ -707,6 +708,7 @@ export function App(): JSX.Element {
     setSession(null);
     setStreamStatus("idle");
     setQueuePosition(undefined);
+    setPollRetry(null);
     setSessionStartedAtMs(null);
     setRemoteStreamWarning(null);
     setLocalSessionTimerWarning(null);
@@ -2782,18 +2784,21 @@ export function App(): JSX.Element {
             proxyUrl: sessionProxyUrl,
           });
           consecutivePollFailures = 0;
+          setPollRetry(null);
         } catch (error) {
           if (launchAbortRef.current) {
             return;
           }
           consecutivePollFailures += 1;
           if (!isRetryableRequestError(error) || consecutivePollFailures > MAX_TRANSIENT_POLL_FAILURES) {
+            setPollRetry(null);
             throw error;
           }
           console.warn(
             `Poll failed (${consecutivePollFailures}/${MAX_TRANSIENT_POLL_FAILURES}); keeping the session and retrying:`,
             error,
           );
+          setPollRetry({ attempt: consecutivePollFailures, max: MAX_TRANSIENT_POLL_FAILURES });
           updateLoadingStep(isSessionInQueue(latestSession) ? "queue" : "setup");
           continue;
         }
@@ -3852,6 +3857,7 @@ export function App(): JSX.Element {
                 activeAdMediaUrl={activeQueueAdMediaUrl}
                 onAdPlaybackEvent={handleQueueAdPlaybackEvent}
                 adPreviewRef={queueAdPreviewRef}
+                retrying={pollRetry}
                 error={
                   launchError
                     ? {
