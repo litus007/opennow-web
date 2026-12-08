@@ -1053,6 +1053,11 @@
   "errors": {
     "launchUnknown": "The game could not start. Please try again.",
     "resumeQueuedSessionAction": "Resume the queued session",
+    "noVideo": {
+      "title": "The server never sent the video",
+      "description": "The session was claimed and the control channel connected, but NVIDIA never sent the stream offer. The session was released so it does not spend queue time or hours. Try again; if it always happens, copy the diagnostics report.",
+      "code": "NO SDP OFFER · 60 s"
+    },
     "launchFailedTitle": "Launch Failed",
     "directLaunchNotFoundTitle": "Direct Launch Failed",
     "directLaunchNotFoundDescription": "Litsnow could not find a game matching \"{{value}}\". Use --launch-app-id for exact LaunchBox entries.",

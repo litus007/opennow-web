@@ -1059,6 +1059,11 @@
   "errors": {
     "launchUnknown": "El joc no s'ha pogut iniciar. Torna-ho a provar.",
     "resumeQueuedSessionAction": "Reprèn la sessió de la cua",
+    "noVideo": {
+      "title": "El servidor no ha enviat el vídeo",
+      "description": "La sessió s'ha reservat i el canal de control ha connectat, però NVIDIA no ha enviat mai l'oferta de la transmissió. S'ha alliberat la sessió per no gastar cua ni hores. Torna-ho a provar; si passa sempre, copia l'informe de diagnòstic.",
+      "code": "SENSE OFERTA SDP · 60 s"
+    },
     "launchFailedTitle": "El llançament ha fallat",
     "directLaunchNotFoundTitle": "El llançament directe ha fallat",
     "directLaunchNotFoundDescription": "Litsnow no ha trobat cap joc que coincideixi amb \"{{value}}\". Fes servir --launch-app-id per a entrades exactes de LaunchBox.",

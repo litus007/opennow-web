@@ -42,6 +42,14 @@ export class GfnSignalingClient {
     private readonly signalingUrl?: string,
   ) {}
 
+  /**
+   * NVIDIA's pairing service only hands the streamer offer to peers that
+   * announce the current sign-in protocol; version 2 pairing stayed silent.
+   * The native client signs in as 3.0 with peer_role 1, so the web bridge does
+   * the same.
+   */
+  private static readonly SIGNALING_VERSION = "3.0";
+
   private buildSignInUrl(): string {
     const fallbackHost = this.signalingServer.includes(":")
       ? this.signalingServer
@@ -53,7 +61,7 @@ export class GfnSignalingClient {
     signInUrl.pathname = `${signInUrl.pathname.replace(/\/?$/, "/")}sign_in`;
     signInUrl.search = "";
     signInUrl.searchParams.set("peer_id", this.peerName);
-    signInUrl.searchParams.set("version", "2");
+    signInUrl.searchParams.set("version", GfnSignalingClient.SIGNALING_VERSION);
     signInUrl.searchParams.set("peer_role", "1");
     signInUrl.searchParams.set("pairing_id", this.sessionId);
 
@@ -105,13 +113,14 @@ export class GfnSignalingClient {
       ackid: this.nextAckId(),
       peer_info: {
         browser: "Chrome",
-        browserVersion: "131",
+        browserVersion: "131.0.0.0",
         connected: true,
         id: this.peerId,
         name: this.peerName,
-        peerRole: 0,
+        peer_role: 1,
         resolution: "1920x1080",
-        version: 2,
+        version: 3,
+        signalingVersion: GfnSignalingClient.SIGNALING_VERSION,
       },
     });
   }

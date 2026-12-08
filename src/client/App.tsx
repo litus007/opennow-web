@@ -141,6 +141,9 @@ import { LazyShaderAtmosphere } from "./components/LazyShaderAtmosphere";
 
 const DEFAULT_STREAM_PREFERENCES = getDefaultStreamPreferences();
 
+/** How long the connecting screen waits for the streamer's first frame. */
+const STREAM_START_TIMEOUT_MS = 60_000;
+
 type AppStyle = CSSProperties & {
   "--game-poster-scale"?: string;
 };
@@ -3560,6 +3563,42 @@ export function App(): JSX.Element {
     }
     setSessionVerdict(null);
   }, [settings.fps, settings.maxBitrateMbps, settings.resolution, updateSetting]);
+
+  // A session can be claimed, signalling connected, and still never receive the
+  // streamer's SDP offer. Waiting for the first frame forever hides that, so the
+  // loading screen says it and the session is released.
+  useEffect(() => {
+    if (streamStatus !== "connecting") return;
+    const timer = window.setTimeout(() => {
+      if (!sessionRef.current) return;
+      const stats = diagnosticsStore.getSnapshot();
+      if (stats.framesDecoded > 0 || stats.nativeRendererActive) return;
+      console.warn("[Stream] No video after the start timeout; reporting it instead of waiting forever");
+      const stuckSession = sessionRef.current;
+      launchAbortRef.current = true;
+      markExplicitSignalingShutdown();
+      void disconnectSignalingControlled();
+      clientRef.current?.dispose();
+      clientRef.current = null;
+      if (stuckSession) {
+        void stopSessionByTarget(stuckSession).catch(() => {});
+      }
+      setLaunchError({
+        stage: "connecting",
+        title: t("errors.noVideo.title"),
+        description: t("errors.noVideo.description"),
+        codeLabel: t("errors.noVideo.code"),
+      });
+    }, STREAM_START_TIMEOUT_MS);
+    return () => window.clearTimeout(timer);
+  }, [
+    diagnosticsStore,
+    disconnectSignalingControlled,
+    markExplicitSignalingShutdown,
+    stopSessionByTarget,
+    streamStatus,
+    t,
+  ]);
 
   const handleDismissLaunchError = useCallback(async () => {
     setResumableFailedSession(null);
