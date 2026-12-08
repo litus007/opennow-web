@@ -581,6 +581,10 @@
       "autoBest": "Auto (Best)",
       "searchPlaceholder": "Search regions...",
       "refreshPing": "Refresh ping",
+      "nvidiaMeasure": "Measure the server → NVIDIA hop",
+      "nvidiaMeasuring": "Measuring the hop to NVIDIA…",
+      "nvidiaHint": "Time from the Litsnow server to this region's NVIDIA edge; not your browser's ping.",
+      "nvidiaBest": "Best from the server: {{region}} · {{ms}} ms",
       "noRegionsMatch": "No regions match \"{{query}}\""
     },
     "persistentStorage": {

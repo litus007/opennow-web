@@ -14,10 +14,19 @@ const SAMPLE_TIMEOUT_MS = 4_000;
 
 export interface NvidiaLatencyResult {
   /** Host that was probed, e.g. prod.cloudmatchbeta.nvidiagrid.net. */
-  host: string;
+  host: string | null;
   /** Median round-trip in ms, or null when every sample failed. */
   rttMs: number | null;
   samples: number;
+}
+
+export interface MeasureNvidiaLatencyOptions {
+  /**
+   * When a region was given but is not a host we are allowed to probe, report
+   * nothing instead of quietly timing the default server. Region comparison
+   * depends on that honesty.
+   */
+  allowDefaultFallback?: boolean;
 }
 
 async function probe(url: string, headers: Record<string, string>): Promise<number | null> {
@@ -48,8 +57,15 @@ function normalizeBaseUrl(value: string | undefined): string | null {
   }
 }
 
-export async function measureNvidiaLatency(regionUrl?: string): Promise<NvidiaLatencyResult> {
-  const base = normalizeBaseUrl(regionUrl) ?? DEFAULT_BASE_URL;
+export async function measureNvidiaLatency(
+  regionUrl?: string,
+  options: MeasureNvidiaLatencyOptions = {},
+): Promise<NvidiaLatencyResult> {
+  const normalized = normalizeBaseUrl(regionUrl);
+  if (!normalized && regionUrl && options.allowDefaultFallback === false) {
+    return { host: null, rttMs: null, samples: 0 };
+  }
+  const base = normalized ?? DEFAULT_BASE_URL;
   const host = new URL(base).hostname;
   const headers = buildGfnLcarsHeaders({
     token: undefined,

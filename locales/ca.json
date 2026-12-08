@@ -583,6 +583,14 @@
       "autoBest": "Automàtica (la millor)",
       "searchPlaceholder": "Cerca regions...",
       "refreshPing": "Actualitza el ping",
+
+      "nvidiaMeasure": "Mesura el camí servidor → NVIDIA",
+
+      "nvidiaMeasuring": "Mesurant el camí fins a NVIDIA…",
+
+      "nvidiaHint": "Temps del servidor de Litsnow fins a l'extrem d'NVIDIA d'aquesta regió; no és el ping del teu navegador.",
+
+      "nvidiaBest": "Millor des del servidor: {{region}} · {{ms}} ms",
       "noRegionsMatch": "Cap regió no coincideix amb \"{{query}}\""
     },
     "persistentStorage": {

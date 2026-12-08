@@ -10298,6 +10298,27 @@ button.game-card-store-chip.owned.active:hover {
   line-height: 1.5;
 }
 
+.region-nvidia-refresh {
+  color: color-mix(in srgb, var(--ink) 62%, transparent);
+}
+
+.region-nvidia-ping {
+  min-width: 44px;
+  margin-right: 0;
+  color: color-mix(in srgb, var(--ink) 52%, transparent);
+  font-weight: 500;
+}
+
+.region-nvidia-summary {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 14px;
+  border-bottom: 1px solid var(--panel-border);
+  color: color-mix(in srgb, var(--ink) 62%, transparent);
+  font-size: 11.5px;
+}
+
 .settings-section-actions {
   display: flex;
   flex-wrap: wrap;

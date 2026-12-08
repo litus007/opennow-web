@@ -1,5 +1,5 @@
 import {
-  Check, Globe, Heart, MapPin, Monitor, ScanLine, Gauge, Film, SlidersHorizontal, HardDrive, Sparkles, Wifi, Zap, Search, X, Cpu,
+  Check, Globe, Heart, MapPin, Monitor, ScanLine, Gauge, Film, SlidersHorizontal, HardDrive, Sparkles, Wifi, Zap, Search, X, Cpu, RefreshCw, Server,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, type JSX } from "react";
 import { m } from "motion/react";
@@ -27,6 +27,13 @@ import {
   loadStoredRegionPingResults,
   saveStoredRegionPingResults,
 } from "../../../utils/pingResultsStorage";
+import {
+  fastestRegion,
+  loadStoredRegionNvidiaLatency,
+  measureRegionNvidiaLatencies,
+  saveStoredRegionNvidiaLatency,
+  type RegionNvidiaLatency,
+} from "../../../lib/regionLatency";
 import {
   accelerationOptions,
   codecOptions,
@@ -86,6 +93,11 @@ export function SettingsStreamSection({
   const initialPingResults = useMemo(() => loadStoredRegionPingResults(), []);
   const [pingResults, setPingResults] = useState<Map<string, number | null>>(initialPingResults ?? new Map());
   const [isPinging, setIsPinging] = useState(false);
+  // Our server's hop to each region's NVIDIA edge, invisible from the browser.
+  const [nvidiaLatency, setNvidiaLatency] = useState<Map<string, number | null>>(
+    () => loadStoredRegionNvidiaLatency(),
+  );
+  const [isMeasuringNvidia, setIsMeasuringNvidia] = useState(false);
   const [bestRegionUrl, setBestRegionUrl] = useState<string | null>(() => {
     if (!initialPingResults) return null;
     let bestUrl: string | null = null;
@@ -145,6 +157,40 @@ export function SettingsStreamSection({
       setIsPinging(false);
     }
   }, [regions]);
+
+  const runNvidiaLatencyTest = useCallback(async () => {
+    if (regions.length === 0 || isMeasuringNvidia) return;
+    setIsMeasuringNvidia(true);
+    try {
+      const results = await measureRegionNvidiaLatencies(regions, {
+        onResult: (result) => {
+          setNvidiaLatency((previous) => new Map(previous).set(result.url, result.rttMs));
+        },
+      });
+      const measured = new Map<string, number | null>();
+      for (const result of results) measured.set(result.url, result.rttMs);
+      setNvidiaLatency(measured);
+      saveStoredRegionNvidiaLatency(measured);
+    } catch (error) {
+      console.error("NVIDIA region latency test failed:", error);
+    } finally {
+      setIsMeasuringNvidia(false);
+    }
+  }, [isMeasuringNvidia, regions]);
+
+  const fastestNvidia = useMemo(() => {
+    const results: RegionNvidiaLatency[] = [...nvidiaLatency.entries()].map(([url, rttMs]) => ({
+      url,
+      rttMs,
+      host: null,
+    }));
+    return fastestRegion(results);
+  }, [nvidiaLatency]);
+
+  const fastestNvidiaName = useMemo(() => {
+    if (!fastestNvidia) return null;
+    return regions.find((region) => region.url === fastestNvidia.url)?.name ?? fastestNvidia.url;
+  }, [fastestNvidia, regions]);
 
   useEffect(() => {
     if (regions.length > 0 && pingResults.size > 0) {
@@ -520,9 +566,34 @@ export function SettingsStreamSection({
                 <Wifi size={14} />
               )}
             </button>
+            <button
+              className="region-ping-refresh region-nvidia-refresh"
+              onClick={() => void runNvidiaLatencyTest()}
+              disabled={isMeasuringNvidia || regions.length === 0}
+              type="button"
+              title={t("settings.region.nvidiaMeasure")}
+              aria-label={t("settings.region.nvidiaMeasure")}
+            >
+              {isMeasuringNvidia ? (
+                <MotionSpinner size={14} label={t("settings.region.nvidiaMeasuring")} />
+              ) : (
+                <Server size={14} />
+              )}
+            </button>
           </div>
 
           <div className="region-dropdown-list">
+            {fastestNvidiaName && fastestNvidia && (
+              <div className="region-nvidia-summary">
+                <Server size={12} />
+                <span>
+                  {t("settings.region.nvidiaBest", {
+                    region: fastestNvidiaName,
+                    ms: fastestNvidia.rttMs,
+                  })}
+                </span>
+              </div>
+            )}
             <button
               className={`region-dropdown-item ${!settings.region ? "active" : ""}`}
               onClick={() => {
@@ -589,6 +660,16 @@ export function SettingsStreamSection({
                     })()
                   )}
                 </span>
+                {nvidiaLatency.get(region.url) !== undefined && (
+                  <span
+                    className="region-ping region-nvidia-ping"
+                    title={t("settings.region.nvidiaHint")}
+                  >
+                    {nvidiaLatency.get(region.url) === null
+                      ? "-"
+                      : `${nvidiaLatency.get(region.url)}ms`}
+                  </span>
+                )}
                 {settings.region === region.url && <Check size={14} className="region-check" />}
               </button>
             ))}

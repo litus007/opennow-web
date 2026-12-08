@@ -29,7 +29,9 @@ export function registerApi(app: Express): void {
   app.get("/api/preflight/nvidia", asyncRoute(async (request, response) => {
     response.setHeader("Cache-Control", "no-store");
     const region = typeof request.query.region === "string" ? request.query.region : undefined;
-    response.json(await measureNvidiaLatency(region));
+    // With a region, only that region's own host is measured; an unknown host
+    // must not be reported as if it were the default one.
+    response.json(await measureNvidiaLatency(region, { allowDefaultFallback: region === undefined }));
   }));
 
   app.get("/api/session", asyncRoute(async (request, response) => {
