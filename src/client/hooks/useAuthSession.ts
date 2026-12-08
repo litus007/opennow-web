@@ -21,6 +21,20 @@ function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => window.setTimeout(resolve, ms));
 }
 
+async function withRetry<T>(task: () => Promise<T>, attempts: number): Promise<T> {
+  let lastError: unknown = null;
+  for (let attempt = 0; attempt < attempts; attempt += 1) {
+    try {
+      return await task();
+    } catch (error) {
+      lastError = error;
+      if (attempt === attempts - 1) break;
+      await sleep(1000 * 2 ** attempt);
+    }
+  }
+  throw lastError;
+}
+
 export interface UseAuthSessionInput {
   t: TranslateFunction;
   loadSessionRuntimeData: (
@@ -130,15 +144,16 @@ export function useAuthSession({
 
     const initialize = async () => {
       try {
-        const loadedSettings = await window.openNow.getSettings();
+        // A freshly woken server can answer the first requests with a gateway
+        // error, which used to leave the login screen without any provider to
+        // choose. Retry the bootstrap calls instead of giving up at once.
+        const loadedSettings = await withRetry(() => window.openNow.getSettings(), 3);
         const loadedSessionProxyUrl = getEnabledSessionProxyUrl(loadedSettings);
         onBootstrapSettings(loadedSettings, loadedSessionProxyUrl);
 
         setStartupStatusMessage(t("auth.status.restoringSavedSession"));
-        const [providerList, sessionResult] = await Promise.all([
-          window.openNow.getLoginProviders(),
-          window.openNow.getAuthSession(),
-        ]);
+        const providerList = await withRetry(() => window.openNow.getLoginProviders(), 5);
+        const sessionResult = await window.openNow.getAuthSession();
         const accounts = await window.openNow.getSavedAccounts();
         const persistedSession = sessionResult.session;
 
