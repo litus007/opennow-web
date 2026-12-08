@@ -30,7 +30,8 @@ export class GfnSignalingClient {
   private ws: WebSocket | null = null;
   private peerId = 0;
   private remotePeerId = 1;
-  private peerName = `peer-${Math.floor(Math.random() * 10_000_000_000)}`;
+  /** Same shape the native client uses: peer- plus 24 hex characters. */
+  private peerName = `peer-${randomBytes(12).toString("hex")}`;
   private ackCounter = 0;
   private heartbeatTimer: NodeJS.Timeout | null = null;
   private connectionGeneration = 0;
@@ -139,16 +140,11 @@ export class GfnSignalingClient {
     console.log("[Signaling] Protocol:", protocol);
 
     await new Promise<void>((resolve, reject) => {
-      // Extract host:port for the Host header (matching Rust behavior)
-      const urlHost = url.replace(/^wss?:\/\//, "").split("/")[0];
-
       const ws = new WebSocket(url, protocol, {
         rejectUnauthorized: false,
         headers: {
-          Host: urlHost,
           Origin: GFN_PLAY_ORIGIN,
           "User-Agent": GFN_USER_AGENT,
-          "Sec-WebSocket-Key": randomBytes(16).toString("base64"),
         },
       });
 
