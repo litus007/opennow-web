@@ -593,6 +593,7 @@
       "nvidiaHint": "Time from the Litsnow server to this region's NVIDIA edge. The video does not take this route: it goes from the browser straight to NVIDIA, so this number only affects the session, the queue and signalling.",
       "nvidiaBest": "Best from the server: {{region}} · {{ms}} ms",
     "pingFailed": "No region could be measured from the browser. The dropdown order and the 24-region cap follow the catalogue.",
+    "nvidiaFailed": "The server → NVIDIA hop could not be measured in any region: the measurement failed, it is not missing data.",
     "nvidiaPartial": "Only the {{measured}} regions with the best browser ping of {{total}} were measured; this is not the best of them all.",
       "noRegionsMatch": "No regions match \"{{query}}\""
     },

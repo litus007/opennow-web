@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { StreamRegion } from "@shared/gfn";
 
 import {
-  everyPingFailed,
+  everyMeasurementFailed,
   fastestRegion,
   loadStoredRegionLatencyScope,
   orderRegionsForMeasurement,
@@ -142,16 +142,16 @@ describe("measureRegionNvidiaLatencies", () => {
   });
 });
 
-describe("everyPingFailed", () => {
+describe("everyMeasurementFailed", () => {
   it("is true only when the sweep ran and every region failed", () => {
-    expect(everyPingFailed(new Map([["a", null], ["b", null]]))).toBe(true);
-    expect(everyPingFailed(new Map([["a", null], ["b", 40]]))).toBe(false);
+    expect(everyMeasurementFailed(new Map([["a", null], ["b", null]]))).toBe(true);
+    expect(everyMeasurementFailed(new Map([["a", null], ["b", 40]]))).toBe(false);
   });
 
   it("is false before any sweep has run", () => {
-    expect(everyPingFailed(new Map())).toBe(false);
-    expect(everyPingFailed(null)).toBe(false);
-    expect(everyPingFailed(undefined)).toBe(false);
+    expect(everyMeasurementFailed(new Map())).toBe(false);
+    expect(everyMeasurementFailed(null)).toBe(false);
+    expect(everyMeasurementFailed(undefined)).toBe(false);
   });
 });
 

@@ -151,12 +151,15 @@ export function fastestRegion(results: RegionNvidiaLatency[]): RegionNvidiaLaten
 }
 
 /**
- * A sweep where every region failed is not the same as a sweep still running:
- * the picker has to say that its order fell back to the catalogue.
+ * A sweep where every region failed is not the same as a sweep still running,
+ * and not the same as "no data": the picker has to say so. Works for both the
+ * browser ping sweep and the server → NVIDIA one.
  */
-export function everyPingFailed(pings: Map<string, number | null> | null | undefined): boolean {
-  if (!pings || pings.size === 0) return false;
-  for (const value of pings.values()) {
+export function everyMeasurementFailed(
+  measurements: Map<string, number | null> | null | undefined,
+): boolean {
+  if (!measurements || measurements.size === 0) return false;
+  for (const value of measurements.values()) {
     if (value !== null) return false;
   }
   return true;

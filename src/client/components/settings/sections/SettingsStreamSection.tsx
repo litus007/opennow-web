@@ -28,7 +28,7 @@ import {
   saveStoredRegionPingResults,
 } from "../../../utils/pingResultsStorage";
 import {
-  everyPingFailed,
+  everyMeasurementFailed,
   fastestRegion,
   loadStoredRegionLatencyScope,
   loadStoredRegionNvidiaLatency,
@@ -227,7 +227,8 @@ export function SettingsStreamSection({
 
   // Every region failing is a different story from "not measured yet": the
   // sweep order and the 24-region cap fell back to the catalogue.
-  const allPingsFailed = useMemo(() => everyPingFailed(pingResults), [pingResults]);
+  const allPingsFailed = useMemo(() => everyMeasurementFailed(pingResults), [pingResults]);
+  const allHopsFailed = useMemo(() => everyMeasurementFailed(nvidiaLatency), [nvidiaLatency]);
 
   useEffect(() => {
     if (regions.length > 0 && pingResults.size > 0) {
@@ -620,10 +621,16 @@ export function SettingsStreamSection({
           </div>
 
           <div className="region-dropdown-list">
-            {allPingsFailed && (
+            {allPingsFailed && !isPinging && (
               <div className="region-ping-failed">
                 <Wifi size={12} />
                 <span>{t("settings.region.pingFailed")}</span>
+              </div>
+            )}
+            {allHopsFailed && !isMeasuringNvidia && (
+              <div className="region-ping-failed">
+                <Server size={12} />
+                <span>{t("settings.region.nvidiaFailed")}</span>
               </div>
             )}
             {fastestNvidiaName && fastestNvidia && (

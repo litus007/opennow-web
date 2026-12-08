@@ -599,6 +599,7 @@
 
       "nvidiaBest": "Millor des del servidor: {{region}} · {{ms}} ms",
     "pingFailed": "No s'ha pogut mesurar cap regió des del navegador. L'ordre del desplegable i el límit de 24 regions van pel catàleg.",
+    "nvidiaFailed": "No s'ha pogut mesurar el salt servidor → NVIDIA en cap regió: la mesura ha fallat, no és que no hi hagi dades.",
     "nvidiaPartial": "Només s'han mesurat les {{measured}} regions amb millor ping de {{total}}; no és el millor de totes.",
       "noRegionsMatch": "Cap regió no coincideix amb \"{{query}}\""
     },
