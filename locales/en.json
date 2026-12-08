@@ -20,6 +20,8 @@
     "duration": "Duration",
     "loss": "Loss",
     "jitter": "Jitter",
+    "rtt": "Real RTT",
+    "routeWorse": "The pre-flight estimated a {{preflight}} ms path, but the real route averaged {{real}} ms: the connection to NVIDIA was worse than that estimate.",
     "fps": "FPS (average / worst)",
     "resolution": "Actual resolution",
     "codec": "Codec",

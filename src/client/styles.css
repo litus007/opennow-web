@@ -11103,6 +11103,13 @@ html[data-streaming="true"] .mascot-corner { display: none; }
   color: color-mix(in srgb, var(--ink) 68%, transparent);
 }
 
+.session-verdict-route {
+  margin: 0 0 12px;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--warn, #d08a2c);
+}
+
 .session-verdict-metrics {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));

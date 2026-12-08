@@ -43,6 +43,13 @@ export interface SessionVerdict {
   avgFps: number;
   medianFps: number;
   minFps: number;
+  /** Real WebRTC candidate-pair RTT, in ms (median). */
+  rttMs: number;
+  rttPeakMs: number;
+  /** Path RTT the launch pre-flight estimated, when it had one. */
+  preflightPathRttMs: number | null;
+  /** True when the real route was clearly worse than that estimate. */
+  routeWorseThanPreflight: boolean;
   /** Resolution the session actually negotiated. */
   resolution: string;
   codec: string;
@@ -62,6 +69,12 @@ const MIN_SAMPLES = 20;
 const LOSS_THRESHOLD_PERCENT = 2;
 const JITTER_THRESHOLD_MS = 30;
 const FPS_RATIO_THRESHOLD = 0.85;
+/**
+ * "Worse than the pre-flight said" needs a clear gap, not a few milliseconds:
+ * the two measurements are taken at different moments and on different routes.
+ */
+const ROUTE_WORSE_MIN_DELTA_MS = 25;
+const ROUTE_WORSE_RATIO = 1.4;
 /** Share of samples that must be bad before it counts as a real problem. */
 const SUSTAINED_SHARE = 0.2;
 
@@ -212,6 +225,7 @@ export class SessionVerdictTracker {
   private lastAtMs = 0;
   private lossSamples: number[] = [];
   private jitterSamples: number[] = [];
+  private rttSamples: number[] = [];
   private fpsSamples: number[] = [];
   private resolution = "";
   private codec = "";
@@ -233,6 +247,12 @@ export class SessionVerdictTracker {
       this.jitterSamples.push(stats.jitterMs);
     }
 
+    // The peer connection reports RTT in seconds, already converted to ms; a
+    // missing value arrives as 0 and would poison the median.
+    if (typeof stats.rttMs === "number" && stats.rttMs > 0 && this.rttSamples.length < MAX_SAMPLES) {
+      this.rttSamples.push(stats.rttMs);
+    }
+
     const fps = stats.decodeFps > 0 ? stats.decodeFps : stats.renderFps;
     if (fps > 0 && this.fpsSamples.length < MAX_SAMPLES) this.fpsSamples.push(fps);
 
@@ -246,6 +266,7 @@ export class SessionVerdictTracker {
     this.lastAtMs = 0;
     this.lossSamples = [];
     this.jitterSamples = [];
+    this.rttSamples = [];
     this.fpsSamples = [];
     this.resolution = "";
     this.codec = "";
@@ -255,13 +276,29 @@ export class SessionVerdictTracker {
     return this.lossSamples.length;
   }
 
-  /** Null when the session was too short to say anything useful. */
-  finish(settings: Pick<Settings, "fps" | "maxBitrateMbps" | "resolution">): SessionVerdict | null {
+  /**
+   * Null when the session was too short to say anything useful. `preflight`
+   * carries the path RTT the launch estimate showed, so the verdict can say
+   * whether the real route ended up worse.
+   */
+  finish(
+    settings: Pick<Settings, "fps" | "maxBitrateMbps" | "resolution">,
+    preflight?: { pathRttMs?: number | null } | null,
+  ): SessionVerdict | null {
     if (this.lossSamples.length < MIN_SAMPLES) return null;
 
     const lossPercent = median(this.lossSamples);
     const jitterMs = median(this.jitterSamples);
     const medianFps = median(this.fpsSamples);
+    const rttMs = this.rttSamples.length > 0 ? median(this.rttSamples) : 0;
+    const preflightPathRttMs =
+      typeof preflight?.pathRttMs === "number" ? preflight.pathRttMs : null;
+    const routeWorseThanPreflight =
+      preflightPathRttMs !== null
+      && preflightPathRttMs > 0
+      && rttMs > 0
+      && rttMs > preflightPathRttMs * ROUTE_WORSE_RATIO
+      && rttMs - preflightPathRttMs >= ROUTE_WORSE_MIN_DELTA_MS;
     const avgFps =
       this.fpsSamples.length > 0
         ? this.fpsSamples.reduce((total, value) => total + value, 0) / this.fpsSamples.length
@@ -291,6 +328,10 @@ export class SessionVerdictTracker {
       avgFps: Math.round(avgFps),
       medianFps: Math.round(medianFps),
       minFps: this.fpsSamples.length > 0 ? Math.round(Math.min(...this.fpsSamples)) : 0,
+      rttMs: Math.round(rttMs),
+      rttPeakMs: this.rttSamples.length > 0 ? Math.round(Math.max(...this.rttSamples)) : 0,
+      preflightPathRttMs,
+      routeWorseThanPreflight,
       resolution: this.resolution,
       codec: this.codec,
       issue,

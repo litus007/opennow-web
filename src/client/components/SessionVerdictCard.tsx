@@ -49,6 +49,15 @@ export function SessionVerdictCard({ verdict, onApply, onDismiss }: SessionVerdi
         )}
       </p>
 
+      {verdict.routeWorseThanPreflight && verdict.preflightPathRttMs !== null && (
+        <p className="session-verdict-route">
+          {t("sessionVerdict.routeWorse", {
+            preflight: verdict.preflightPathRttMs,
+            real: verdict.rttMs,
+          })}
+        </p>
+      )}
+
       <dl className="session-verdict-metrics">
         <div>
           <dt>{t("sessionVerdict.duration")}</dt>
@@ -61,6 +70,10 @@ export function SessionVerdictCard({ verdict, onApply, onDismiss }: SessionVerdi
         <div>
           <dt>{t("sessionVerdict.jitter")}</dt>
           <dd>{`${verdict.jitterMs} ms`}</dd>
+        </div>
+        <div>
+          <dt>{t("sessionVerdict.rtt")}</dt>
+          <dd>{verdict.rttMs > 0 ? `${verdict.rttMs} ms` : "—"}</dd>
         </div>
         <div>
           <dt>{t("sessionVerdict.fps")}</dt>

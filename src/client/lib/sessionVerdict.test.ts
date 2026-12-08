@@ -28,6 +28,7 @@ function stats(overrides: Partial<StreamDiagnostics> = {}): StreamDiagnostics {
     framesReceived: 120,
     packetLossPercent: 0,
     jitterMs: 4,
+    rttMs: 20,
     decodeFps: 60,
     renderFps: 60,
     resolution: "3840x2160",
@@ -123,6 +124,42 @@ describe("SessionVerdictTracker", () => {
     const sustained = verdictFor(30, { jitterMs: 60 });
     expect(sustained?.issue).toBe("jitter");
     expect(sustained?.jitterMs).toBe(60);
+  });
+
+  it("keeps the real RTT the peer connection reported", () => {
+    const verdict = verdictFor(30, { rttMs: 38 });
+    expect(verdict?.rttMs).toBe(38);
+    expect(verdict?.rttPeakMs).toBe(38);
+  });
+
+  it("flags a real route clearly worse than the launch estimate", () => {
+    const tracker = new SessionVerdictTracker();
+    feed(tracker, 30, { rttMs: 90 });
+    const verdict = tracker.finish(settings, { pathRttMs: 30 });
+
+    expect(verdict?.preflightPathRttMs).toBe(30);
+    expect(verdict?.routeWorseThanPreflight).toBe(true);
+  });
+
+  it("does not cry wolf over a few milliseconds", () => {
+    const tracker = new SessionVerdictTracker();
+    feed(tracker, 30, { rttMs: 45 });
+    expect(tracker.finish(settings, { pathRttMs: 30 })?.routeWorseThanPreflight).toBe(false);
+  });
+
+  it("has nothing to compare against when the pre-flight had no value", () => {
+    const tracker = new SessionVerdictTracker();
+    feed(tracker, 30, { rttMs: 120 });
+    const verdict = tracker.finish(settings);
+
+    expect(verdict?.preflightPathRttMs).toBeNull();
+    expect(verdict?.routeWorseThanPreflight).toBe(false);
+  });
+
+  it("does not let a missing RTT read as zero latency", () => {
+    const verdict = verdictFor(30, { rttMs: 0 });
+    expect(verdict?.rttMs).toBe(0);
+    expect(verdict?.rttPeakMs).toBe(0);
   });
 
   it("clears everything on reset", () => {

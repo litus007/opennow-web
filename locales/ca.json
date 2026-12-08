@@ -20,6 +20,8 @@
     "duration": "Durada",
     "loss": "Pèrdua",
     "jitter": "Jitter",
+    "rtt": "RTT real",
+    "routeWorse": "El pre-vol estimava un camí de {{preflight}} ms, però la ruta real va anar a {{real}} ms de mitjana: la connexió fins a NVIDIA era pitjor del que deia la mesura prèvia.",
     "fps": "FPS (mitjana / pitjor)",
     "resolution": "Resolució real",
     "codec": "Còdec",

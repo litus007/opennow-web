@@ -618,6 +618,11 @@ export function App(): JSX.Element {
     selectedGameId !== "" && streamStatus === "idle" && currentPage !== "settings",
     settings.region,
   );
+  // What the launch estimate said, kept across the session so the verdict can
+  // compare it with the real RTT. A ref avoids re-creating the launch callback.
+  const launchPreflightRef = useRef(launchPreflight);
+  launchPreflightRef.current = launchPreflight;
+  const preflightAtLaunchRef = useRef<number | null>(null);
   const [dismissedLaunchWarnings, setDismissedLaunchWarnings] = useState<Record<string, number>>(
     () => loadDismissedLaunchWarnings(),
   );
@@ -733,7 +738,8 @@ export function App(): JSX.Element {
     nativeStreamingRef.current = false;
 
     // Close the loop: turn the statistics of the finished session into a verdict.
-    const verdict = verdictTracker.finish(settings);
+    const verdict = verdictTracker.finish(settings, { pathRttMs: preflightAtLaunchRef.current });
+    preflightAtLaunchRef.current = null;
     verdictTracker.reset();
     if (verdict) {
       setSessionVerdict(verdict);
@@ -2741,6 +2747,8 @@ export function App(): JSX.Element {
     setResumableFailedSession(null);
     resetStatsOverlayToPreference();
     startPlaytimeSession(game.id);
+    // Snapshot the estimate now: opening the game later could measure again.
+    preflightAtLaunchRef.current = launchPreflightRef.current.pathRttMs;
     updateLoadingStep("queue");
     setQueuePosition(undefined);
     warmNativeStreamerForLaunch();
