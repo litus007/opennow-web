@@ -89,11 +89,22 @@ export function formatDuration(ms: number): string {
   return minutes > 0 ? `${minutes} min ${seconds} s` : `${seconds} s`;
 }
 
-/** The class of settings currently in use, judged by the requested bitrate. */
-export function profileIdFor(settings: Pick<Settings, "maxBitrateMbps">): PreflightProfileId {
-  if (settings.maxBitrateMbps >= 30) return "high";
-  if (settings.maxBitrateMbps >= 15) return "balanced";
-  if (settings.maxBitrateMbps >= 9) return "light";
+/**
+ * The class of settings in use, judged by all three knobs at once: a 4K stream
+ * at 20 Mbps is still a big picture, and looking only at the bitrate would call
+ * it "balanced".
+ */
+export function profileIdFor(
+  settings: Pick<Settings, "fps" | "maxBitrateMbps" | "resolution">,
+): PreflightProfileId {
+  const pixels = pixelsOf(settings.resolution);
+  const resolutionScore = pixels >= 7_000_000 ? 3 : pixels >= 3_000_000 ? 2 : pixels >= 1_500_000 ? 1 : 0;
+  const fpsScore = settings.fps >= 120 ? 2 : settings.fps >= 60 ? 1 : 0;
+  const bitrateScore = settings.maxBitrateMbps >= 30 ? 2 : settings.maxBitrateMbps >= 15 ? 1 : 0;
+  const score = resolutionScore + fpsScore + bitrateScore;
+  if (score >= 5) return "high";
+  if (score >= 3) return "balanced";
+  if (score >= 1) return "light";
   return "minimal";
 }
 

@@ -22,36 +22,77 @@ if (import.meta.env.PROD && "serviceWorker" in navigator) {
 initLogCapture("renderer");
 void initializeLocale();
 
+function showBootFailure(splash: HTMLElement): void {
+  if (splash.querySelector(".boot-failure")) return;
+  splash.classList.add("is-failed");
+  const box = document.createElement("div");
+  box.className = "boot-failure";
+  const title = document.createElement("strong");
+  title.textContent = "Litsnow no ha pogut acabar de carregar";
+  const body = document.createElement("p");
+  body.textContent =
+    "El navegador no ha executat l'aplicació. Recarrega; si torna a passar, obre la consola (F12) i mira l'error.";
+  const button = document.createElement("button");
+  button.type = "button";
+  button.textContent = "Recarrega";
+  button.addEventListener("click", () => window.location.reload());
+  box.append(title, body, button);
+  splash.append(box);
+}
+
 function dismissBootSplash(): void {
   const splash = document.getElementById("boot-splash");
   if (!splash) return;
   const root = document.getElementById("root");
-  let frames = 0;
+  let hidden = false;
   const hide = (): void => {
+    if (hidden) return;
+    hidden = true;
     splash.classList.add("is-hidden");
     window.setTimeout(() => splash.remove(), 300);
   };
-  // Hide only once React has painted something, with a short fallback so a
-  // broken render can never leave the splash covering the page forever.
+
+  // Hide only once React has painted something.
   const waitForRoot = (): void => {
-    frames += 1;
-    if ((root && root.childElementCount > 0) || frames > 120) {
+    if (hidden) return;
+    if (root && root.childElementCount > 0) {
       hide();
       return;
     }
     requestAnimationFrame(waitForRoot);
   };
   requestAnimationFrame(waitForRoot);
+
+  // A deadline instead of a frame count: animation frames are throttled in
+  // background tabs, and the whole point is to never sit on an empty page.
+  window.setTimeout(() => {
+    if (hidden) return;
+    if (root && root.childElementCount > 0) {
+      hide();
+      return;
+    }
+    showBootFailure(splash);
+  }, 4_000);
 }
 
-ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
-  <React.StrictMode>
-    <MotionProvider>
-      <App />
-      <MascotCorner />
-    </MotionProvider>
-  </React.StrictMode>,
-);
-
 // Wait for React's first paint so the splash never hides over an empty root.
-requestAnimationFrame(dismissBootSplash);
+// Called directly (not through requestAnimationFrame) because a background tab
+// never runs animation frames, and the deadline inside must still be armed.
+// Runs before the render on purpose: a render that throws synchronously would
+// otherwise stop this module and leave a blank page with no explanation.
+dismissBootSplash();
+
+try {
+  ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
+    <React.StrictMode>
+      <MotionProvider>
+        <App />
+        <MascotCorner />
+      </MotionProvider>
+    </React.StrictMode>,
+  );
+} catch (error) {
+  console.error("Litsnow failed to render", error);
+  const splash = document.getElementById("boot-splash");
+  if (splash) showBootFailure(splash);
+}

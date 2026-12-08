@@ -5,8 +5,8 @@
   },
   "preflightWarning": {
     "title": "Full path ~{{ms}} ms",
-    "body": "With this latency the {{recommended}} is what fits (the server takes {{nvidia}} ms to reach NVIDIA). You are on the {{current}}: before launching, you may want to lower it.",
-    "bodyNoNvidia": "I could not measure the server-to-NVIDIA hop, but with what I see the {{recommended}} is what fits. You are on the {{current}}.",
+    "body": "With this latency the {{recommended}} is what fits (the server takes {{nvidia}} ms to reach NVIDIA). You are on {{current}}: before launching, you may want to lower something.",
+    "bodyNoNvidia": "I could not measure the server-to-NVIDIA hop, but with what I see the {{recommended}} is what fits. You are on {{current}}.",
     "open": "Adjust streaming"
   },
   "sessionVerdict": {

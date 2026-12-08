@@ -107,7 +107,7 @@ import {
   type SessionSuggestion,
   type SessionVerdict,
 } from "./lib/sessionVerdict";
-import { isLowerProfile, profileIdForLatency } from "./lib/streamPreflight";
+import { formatResolution, isLowerProfile, profileIdForLatency } from "./lib/streamPreflight";
 import { useLaunchPreflight } from "./hooks/useLaunchPreflight";
 import { SessionVerdictCard } from "./components/SessionVerdictCard";
 import { PreflightWarning } from "./components/PreflightWarning";
@@ -3983,7 +3983,7 @@ export function App(): JSX.Element {
           pathRttMs={launchPreflight.pathRttMs}
           nvidiaRttMs={launchPreflight.nvidiaRttMs}
           recommendedProfileId={launchRecommendedProfileId}
-          currentProfileId={currentProfileId}
+          currentSettingsLabel={`${formatResolution(settings.resolution)} · ${settings.fps} fps · ${settings.maxBitrateMbps} Mbps`}
           onDismiss={() => setDismissedLaunchWarningFor(selectedGameId)}
           onOpenStreamSettings={() => {
             setSettingsFocusSection("stream");

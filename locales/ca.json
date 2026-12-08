@@ -5,8 +5,8 @@
   },
   "preflightWarning": {
     "title": "Camí complet ~{{ms}} ms",
-    "body": "Amb aquesta latència, el que encaixa és el {{recommended}} (el servidor fa {{nvidia}} ms fins a NVIDIA). Ara tens el {{current}}: abans de llançar, potser vols baixar-lo.",
-    "bodyNoNvidia": "No he pogut mesurar el tram del servidor fins a NVIDIA, però amb el que hi ha el {{recommended}} és el que encaixa. Ara tens el {{current}}.",
+    "body": "Amb aquesta latència, el que encaixa és el {{recommended}} (el servidor fa {{nvidia}} ms fins a NVIDIA). Ara vas a {{current}}: abans de llançar, potser vols baixar alguna cosa.",
+    "bodyNoNvidia": "No he pogut mesurar el tram del servidor fins a NVIDIA, però amb el que hi ha el {{recommended}} és el que encaixa. Ara vas a {{current}}.",
     "open": "Ajusta l'emissió"
   },
   "sessionVerdict": {

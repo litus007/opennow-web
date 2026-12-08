@@ -8,7 +8,8 @@ export interface PreflightWarningProps {
   pathRttMs: number;
   nvidiaRttMs: number | null;
   recommendedProfileId: PreflightProfileId;
-  currentProfileId: PreflightProfileId;
+  /** The user's actual settings, e.g. "3840×2160 · 60 fps · 40 Mbps". */
+  currentSettingsLabel: string;
   onOpenStreamSettings: () => void;
   onDismiss: () => void;
 }
@@ -17,7 +18,7 @@ export function PreflightWarning({
   pathRttMs,
   nvidiaRttMs,
   recommendedProfileId,
-  currentProfileId,
+  currentSettingsLabel,
   onOpenStreamSettings,
   onDismiss,
 }: PreflightWarningProps): JSX.Element {
@@ -36,12 +37,12 @@ export function PreflightWarning({
           {nvidiaRttMs === null
             ? t("preflightWarning.bodyNoNvidia", {
                 recommended: t(`settings.preflight.profiles.${recommendedProfileId}`),
-                current: t(`settings.preflight.profiles.${currentProfileId}`),
+                current: currentSettingsLabel,
               })
             : t("preflightWarning.body", {
                 recommended: t(`settings.preflight.profiles.${recommendedProfileId}`),
                 nvidia: nvidiaRttMs,
-                current: t(`settings.preflight.profiles.${currentProfileId}`),
+                current: currentSettingsLabel,
               })}
         </span>
       </div>

@@ -31,6 +31,37 @@
         transition: opacity 260ms ease;
       }
       #boot-splash.is-hidden { opacity: 0; pointer-events: none; }
+      #boot-splash.is-failed .boot-mark,
+      #boot-splash.is-failed .boot-messages { display: none; }
+      .boot-failure {
+        position: relative;
+        max-width: 420px;
+        margin: 0 24px;
+        padding: 18px 20px;
+        border: 1px solid rgba(124, 245, 196, 0.22);
+        border-radius: 14px;
+        background: rgba(10, 13, 17, 0.72);
+        color: #e6ecf2;
+        font: 400 13.5px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif;
+        text-align: center;
+      }
+      .boot-failure strong {
+        display: block;
+        margin-bottom: 6px;
+        font-size: 15px;
+        font-weight: 650;
+      }
+      .boot-failure p { margin: 0 0 14px; color: rgba(230, 236, 242, 0.68); }
+      .boot-failure button {
+        padding: 8px 16px;
+        border: 1px solid rgba(124, 245, 196, 0.45);
+        border-radius: 999px;
+        background: rgba(124, 245, 196, 0.16);
+        color: #e6ecf2;
+        font: inherit;
+        font-weight: 600;
+        cursor: pointer;
+      }
       .aurora {
         position: absolute;
         inset: 0;
