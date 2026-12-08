@@ -9,6 +9,7 @@ import type {
   Settings,
 } from "@shared/gfn";
 
+import { NetworkError } from "../api";
 import { getEnabledSessionProxyUrl } from "../lib/sessionProxy";
 import type { RuntimeSnapshot } from "../lib/runtimeSnapshot";
 import { loadRuntimeSnapshot } from "../lib/runtimeSnapshot";
@@ -316,7 +317,13 @@ export function useAuthSession({
       throw new Error(t("auth.qr.expired"));
     } catch (error) {
       if (qrLoginAttemptRef.current === attemptId) {
-        setLoginError(error instanceof Error ? error.message : t("errors.loginFailed"));
+        setLoginError(
+          error instanceof NetworkError
+            ? t("errors.network")
+            : error instanceof Error
+              ? error.message
+              : t("errors.loginFailed"),
+        );
       }
     } finally {
       if (qrLoginAttemptRef.current === attemptId) {
@@ -338,7 +345,13 @@ export function useAuthSession({
       await refreshNavbarActiveSession(session);
     } catch (error) {
       console.warn("Failed to switch account:", error);
-      setLoginError(error instanceof Error ? error.message : t("errors.switchAccountFailed"));
+      setLoginError(
+        error instanceof NetworkError
+          ? t("errors.network")
+          : error instanceof Error
+            ? error.message
+            : t("errors.switchAccountFailed"),
+      );
       try {
         await refreshSavedAccounts();
         const sessionResult = await window.openNow.getAuthSession();

@@ -20,16 +20,30 @@ import { unsupportedNativeCloudGsyncCapabilities } from "@shared/cloudGsync";
 import type { BrowserSession, QrChallenge, QrPollResult } from "./types";
 import { WEB_DEFAULT_SETTINGS } from "./webDefaults";
 
+/** Thrown when the browser could not reach the server at all. */
+export class NetworkError extends Error {
+  constructor() {
+    super("Network request failed");
+    this.name = "NetworkError";
+  }
+}
+
 export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
-  const response = await fetch(path, {
-    ...init,
-    credentials: "same-origin",
-    headers: {
-      ...(init.body ? { "Content-Type": "application/json" } : {}),
-      "X-OpenNOW-Client": "web",
-      ...init.headers,
-    },
-  });
+  let response: Response;
+  try {
+    response = await fetch(path, {
+      ...init,
+      credentials: "same-origin",
+      headers: {
+        ...(init.body ? { "Content-Type": "application/json" } : {}),
+        "X-OpenNOW-Client": "web",
+        ...init.headers,
+      },
+    });
+  } catch {
+    // The browser reports "Failed to fetch" here; let callers translate it.
+    throw new NetworkError();
+  }
   if (!response.ok) {
     const payload = await response.json().catch(() => null) as { error?: string } | null;
     throw new Error(payload?.error ?? `Request failed (${response.status})`);

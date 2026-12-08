@@ -585,7 +585,7 @@
     },
     "preflight": {
       "title": "Pre-flight",
-      "hint": "Measures your connection and suggests a stream profile.",
+      "hint": "Measures latency and download speed to the app server, not to NVIDIA's servers: it shows whether your own connection is the bottleneck.",
       "measure": "Measure connection",
       "measuring": "Measuring…",
       "latency": "Latency",
@@ -953,6 +953,7 @@
     "userStorageUnavailableTitle": "Persistent Storage Unavailable",
     "userStorageUnavailableDescription": "NVIDIA reported that Persistent Storage is unavailable for this account or storage location. Open Settings → Account → Persistent Storage, then use NVIDIA Storage Manager to reset or move the storage location. If it still fails, check NVIDIA server status.",
     "userStorageUnavailableAction": "Open Storage Settings",
+    "network": "Could not reach the Litsnow server. Check your connection and try again.",
     "loginFailed": "Login failed",
     "markOwnedFailed": "Failed to mark game as owned.",
     "markOwnedFailedWithReason": "Failed to mark game as owned: {{reason}}",

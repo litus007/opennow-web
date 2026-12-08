@@ -585,7 +585,7 @@
     },
     "preflight": {
       "title": "Pre-vol",
-      "hint": "Mesura la teva connexió i et proposa un perfil d'emissió.",
+      "hint": "Mesura la latència i la baixada fins al servidor de l'app, no fins als servidors de NVIDIA: serveix per veure si el coll d'ampolla és a la teva connexió.",
       "measure": "Mesura la connexió",
       "measuring": "Mesurant…",
       "latency": "Latència",
@@ -953,6 +953,7 @@
     "userStorageUnavailableTitle": "Emmagatzematge persistent no disponible",
     "userStorageUnavailableDescription": "NVIDIA ha informat que l'emmagatzematge persistent no està disponible per a aquest compte o ubicació. Obre Configuració → Compte → Emmagatzematge persistent i fes servir el Gestor d'emmagatzematge de NVIDIA per restablir o moure la ubicació. Si continua fallant, comprova l'estat dels servidors de NVIDIA.",
     "userStorageUnavailableAction": "Obre la configuració d'emmagatzematge",
+    "network": "No s'ha pogut contactar amb el servidor de Litsnow. Comprova la connexió i torna-ho a provar.",
     "loginFailed": "L'inici de sessió ha fallat",
     "markOwnedFailed": "No s'ha pogut marcar el joc com a teu.",
     "markOwnedFailedWithReason": "No s'ha pogut marcar el joc com a teu: {{reason}}",
