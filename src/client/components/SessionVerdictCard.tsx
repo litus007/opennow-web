@@ -34,13 +34,19 @@ export function SessionVerdictCard({ verdict, onApply, onDismiss }: SessionVerdi
         {t(`sessionVerdict.issues.${verdict.issue}.title`)}
       </h3>
       <p className="session-verdict-body">
-        {t(`sessionVerdict.issues.${verdict.issue}.body`, {
-          loss: verdict.lossPercent,
-          lossPeak: verdict.lossPeakPercent,
-          jitter: verdict.jitterMs,
-          jitterPeak: verdict.jitterPeakMs,
-          fps: verdict.medianFps,
-        })}
+        {t(
+          verdict.issue !== "stable" && suggestion?.change === "resolution"
+            ? `sessionVerdict.issues.${verdict.issue}.bodyResolution`
+            : `sessionVerdict.issues.${verdict.issue}.body`,
+          {
+            loss: verdict.lossPercent,
+            lossPeak: verdict.lossPeakPercent,
+            jitter: verdict.jitterMs,
+            jitterPeak: verdict.jitterPeakMs,
+            fps: verdict.medianFps,
+            resolution: suggestion ? formatResolution(suggestion.resolution) : "",
+          },
+        )}
       </p>
 
       <dl className="session-verdict-metrics">

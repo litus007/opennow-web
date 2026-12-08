@@ -111,6 +111,40 @@ async function measureBandwidth(): Promise<number | null> {
   return Math.round(Math.max(...samples) * 10) / 10;
 }
 
+interface ProfileLimit {
+  id: PreflightProfileId;
+  maxRttMs: number;
+  minMbps: number;
+}
+
+const PROFILE_LIMITS: ProfileLimit[] = [
+  { id: "high", maxRttMs: 45, minMbps: 40 },
+  { id: "balanced", maxRttMs: 80, minMbps: 15 },
+  { id: "light", maxRttMs: 130, minMbps: 8 },
+  { id: "minimal", maxRttMs: Number.POSITIVE_INFINITY, minMbps: 0 },
+];
+
+const PROFILE_RANK: Record<PreflightProfileId, number> = {
+  high: 0,
+  balanced: 1,
+  light: 2,
+  minimal: 3,
+};
+
+/** True when `candidate` is a lower profile than `current`. */
+export function isLowerProfile(candidate: PreflightProfileId, current: PreflightProfileId): boolean {
+  return PROFILE_RANK[candidate] > PROFILE_RANK[current];
+}
+
+/**
+ * The best profile the round trip allows, ignoring bandwidth. Useful before a
+ * launch, when only latency has been measured.
+ */
+export function profileIdForLatency(rttMs: number | null): PreflightProfileId {
+  const rtt = rttMs ?? Number.POSITIVE_INFINITY;
+  return (PROFILE_LIMITS.find((limit) => rtt <= limit.maxRttMs) ?? PROFILE_LIMITS[PROFILE_LIMITS.length - 1]!).id;
+}
+
 /**
  * Picks a profile from the full round trip when both hops are known, and from
  * the browser hop alone when the server could not reach NVIDIA.
@@ -118,10 +152,24 @@ async function measureBandwidth(): Promise<number | null> {
 export function recommendProfile(rttMs: number | null, downMbps: number | null): PreflightProfile {
   const rtt = rttMs ?? Number.POSITIVE_INFINITY;
   const bandwidth = downMbps ?? 0;
-  if (rtt <= 45 && bandwidth >= 40) return PREFLIGHT_PROFILES.high;
-  if (rtt <= 80 && bandwidth >= 15) return PREFLIGHT_PROFILES.balanced;
-  if (rtt <= 130 && bandwidth >= 8) return PREFLIGHT_PROFILES.light;
-  return PREFLIGHT_PROFILES.minimal;
+  const limit = PROFILE_LIMITS.find(
+    (entry) => rtt <= entry.maxRttMs && bandwidth >= entry.minMbps,
+  ) ?? PROFILE_LIMITS[PROFILE_LIMITS.length - 1]!;
+  return PREFLIGHT_PROFILES[limit.id];
+}
+
+/**
+ * Latency-only measurement: the browser hop and the server's hop to NVIDIA,
+ * without the download that would take a few megabytes.
+ */
+export async function measureQuickLatency(regionUrl?: string): Promise<{
+  appRttMs: number | null;
+  nvidiaRttMs: number | null;
+  pathRttMs: number | null;
+}> {
+  const [appRttMs, nvidia] = await Promise.all([measureRtt(), measureNvidiaRtt(regionUrl)]);
+  const pathRttMs = appRttMs !== null && nvidia.rttMs !== null ? appRttMs + nvidia.rttMs : appRttMs;
+  return { appRttMs, nvidiaRttMs: nvidia.rttMs, pathRttMs };
 }
 
 export async function measureConnection(regionUrl?: string): Promise<PreflightResult> {

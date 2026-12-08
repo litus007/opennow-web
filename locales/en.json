@@ -3,6 +3,12 @@
     "loading": "Loading...",
     "close": "Close"
   },
+  "preflightWarning": {
+    "title": "Full path ~{{ms}} ms",
+    "body": "With this latency the {{recommended}} is what fits (the server takes {{nvidia}} ms to reach NVIDIA). You are on the {{current}}: before launching, you may want to lower it.",
+    "bodyNoNvidia": "I could not measure the server-to-NVIDIA hop, but with what I see the {{recommended}} is what fits. You are on the {{current}}.",
+    "open": "Adjust streaming"
+  },
   "sessionVerdict": {
     "kicker": "How the session went",
     "duration": "Duration",
@@ -21,15 +27,18 @@
     "issues": {
       "loss": {
         "title": "Your settings were too much",
-        "body": "Packets were being lost throughout the session (typically {{loss}}%, peaks of {{lossPeak}}%). I lower the bitrate first; the resolution does not need to change."
+        "body": "Packets were being lost throughout the session (typically {{loss}}%, peaks of {{lossPeak}}%). I lower the bitrate first; the resolution does not need to change.",
+        "bodyResolution": "Packets were being lost throughout the session (typically {{loss}}%) and bitrate and fps are already at the floor, so the last thing left is dropping the resolution to {{resolution}}."
       },
       "jitter": {
         "title": "Your line was unstable",
-        "body": "Jitter stayed high (typically {{jitter}} ms, peaks of {{jitterPeak}} ms), so the picture stutters even when the average looks fine."
+        "body": "Jitter stayed high (typically {{jitter}} ms, peaks of {{jitterPeak}} ms), so the picture stutters even when the average looks fine.",
+        "bodyResolution": "Jitter stayed high (typically {{jitter}} ms) and bitrate and fps are already at the floor, so dropping the resolution to {{resolution}} is the step left."
       },
       "fps": {
         "title": "It never reached the requested FPS",
-        "body": "You averaged {{fps}} fps, below what you asked for. The decoder or the network probably could not keep up."
+        "body": "You averaged {{fps}} fps, below what you asked for. The decoder or the network probably could not keep up.",
+        "bodyResolution": "You averaged {{fps}} fps and bitrate and fps are already at the floor, so I lower the resolution to {{resolution}} to give the decoder some room."
       },
       "stable": {
         "title": "Clean session",

@@ -3,6 +3,12 @@
     "loading": "Carregant...",
     "close": "Tanca"
   },
+  "preflightWarning": {
+    "title": "Camí complet ~{{ms}} ms",
+    "body": "Amb aquesta latència, el que encaixa és el {{recommended}} (el servidor fa {{nvidia}} ms fins a NVIDIA). Ara tens el {{current}}: abans de llançar, potser vols baixar-lo.",
+    "bodyNoNvidia": "No he pogut mesurar el tram del servidor fins a NVIDIA, però amb el que hi ha el {{recommended}} és el que encaixa. Ara tens el {{current}}.",
+    "open": "Ajusta l'emissió"
+  },
   "sessionVerdict": {
     "kicker": "Com ha anat la sessió",
     "duration": "Durada",
@@ -21,15 +27,18 @@
     "issues": {
       "loss": {
         "title": "La configuració era massa alta",
-        "body": "Hi havia pèrdua de paquets sostinguda (típicament {{loss}}%, pics de {{lossPeak}}%). Primer baixo el bitrate; la resolució no cal tocar-la."
+        "body": "Hi havia pèrdua de paquets sostinguda (típicament {{loss}}%, pics de {{lossPeak}}%). Primer baixo el bitrate; la resolució no cal tocar-la.",
+        "bodyResolution": "Hi havia pèrdua de paquets sostinguda (típicament {{loss}}%) i el bitrate i els fps ja són al mínim, així que l'últim que queda és baixar la resolució a {{resolution}}."
       },
       "jitter": {
         "title": "La línia anava inestable",
-        "body": "El jitter es mantenia alt (típicament {{jitter}} ms, pics de {{jitterPeak}} ms), així que la imatge arriba a salts encara que la mitjana sembli bona."
+        "body": "El jitter es mantenia alt (típicament {{jitter}} ms, pics de {{jitterPeak}} ms), així que la imatge arriba a salts encara que la mitjana sembli bona.",
+        "bodyResolution": "El jitter es mantenia alt (típicament {{jitter}} ms) i el bitrate i els fps ja són al mínim; per això et proposo baixar la resolució a {{resolution}}."
       },
       "fps": {
         "title": "No s'arribava als FPS demanats",
-        "body": "La mitjana va ser de {{fps}} fps, per sota del que demanaves. Segurament el decodificador o la xarxa no donaven per tant."
+        "body": "La mitjana va ser de {{fps}} fps, per sota del que demanaves. Segurament el decodificador o la xarxa no donaven per tant.",
+        "bodyResolution": "La mitjana va ser de {{fps}} fps i el bitrate i els fps ja són al mínim, així que baixo la resolució a {{resolution}} per donar aire al decodificador."
       },
       "stable": {
         "title": "Sessió neta",

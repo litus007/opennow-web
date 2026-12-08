@@ -11080,3 +11080,66 @@ html[data-streaming="true"] .mascot-corner { display: none; }
 }
 
 .session-verdict-dismiss:hover { background: color-mix(in srgb, var(--ink) 14%, transparent); }
+
+/* Warning shown when the measured path is too slow for the current settings */
+.preflight-warning {
+  position: fixed;
+  left: 50%;
+  bottom: 100px;
+  z-index: 70;
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  width: min(520px, calc(100vw - 40px));
+  padding: 12px 14px;
+  transform: translateX(-50%);
+  border: 1px solid color-mix(in srgb, var(--accent) 40%, transparent);
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--bg-a) 94%, transparent);
+  box-shadow: 0 16px 44px rgb(0 0 0 / 0.35);
+  backdrop-filter: blur(14px);
+}
+
+.preflight-warning-icon { flex: 0 0 auto; margin-top: 1px; color: var(--accent); }
+
+.preflight-warning-text { display: flex; flex-direction: column; gap: 3px; padding-right: 18px; }
+
+.preflight-warning-text strong { font-size: 12.5px; }
+
+.preflight-warning-text span {
+  font-size: 12px;
+  line-height: 1.4;
+  color: color-mix(in srgb, var(--ink) 65%, transparent);
+}
+
+.preflight-warning-action {
+  flex: 0 0 auto;
+  margin-left: auto;
+  align-self: center;
+  padding: 6px 11px;
+  border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+  color: var(--ink);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.preflight-warning-action:hover { background: color-mix(in srgb, var(--accent) 30%, transparent); }
+
+.preflight-warning-close {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border: 0;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--ink) 8%, transparent);
+  color: inherit;
+  cursor: pointer;
+}

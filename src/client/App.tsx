@@ -101,8 +101,16 @@ import {
   toLoadingStatus,
 } from "./lib/sessionState";
 import { defaultDiagnostics, mergeNativeStreamStats } from "./lib/streamDiagnostics";
-import { SessionVerdictTracker, type SessionSuggestion, type SessionVerdict } from "./lib/sessionVerdict";
+import {
+  profileIdFor,
+  SessionVerdictTracker,
+  type SessionSuggestion,
+  type SessionVerdict,
+} from "./lib/sessionVerdict";
+import { isLowerProfile, profileIdForLatency } from "./lib/streamPreflight";
+import { useLaunchPreflight } from "./hooks/useLaunchPreflight";
 import { SessionVerdictCard } from "./components/SessionVerdictCard";
+import { PreflightWarning } from "./components/PreflightWarning";
 import { applyAccentColor, applyTheme, applyTranslucentUI } from "./lib/uiCustomization";
 import { useTranslation } from "./i18n";
 
@@ -113,6 +121,7 @@ import { HomePage } from "./components/HomePage";
 import { LibraryPage } from "./components/LibraryPage";
 import { PageErrorBoundary } from "./components/PageErrorBoundary";
 import { SettingsPage } from "./components/SettingsPage";
+import type { SettingsSectionId } from "./components/settings/settingsTypes";
 import { SettingsModalHost } from "./components/SettingsModalHost";
 import { StreamLoading } from "./components/StreamLoading";
 import { StreamView } from "./components/StreamView";
@@ -277,7 +286,7 @@ export function App(): JSX.Element {
   const [isResumingNavbarSession, setIsResumingNavbarSession] = useState(false);
   const [isTerminatingNavbarSession, setIsTerminatingNavbarSession] = useState(false);
   const [launchError, setLaunchError] = useState<LaunchErrorState | null>(null);
-  const [settingsFocusSection, setSettingsFocusSection] = useState<"account" | undefined>();
+  const [settingsFocusSection, setSettingsFocusSection] = useState<SettingsSectionId | undefined>();
   const [pendingDirectLaunchRequest, setPendingDirectLaunchRequest] = useState<DirectLaunchRequest | null>(null);
   // Argument-driven launches always use the console (big picture) experience for this run,
   // without persisting the user's Controller Mode setting.
@@ -557,6 +566,21 @@ export function App(): JSX.Element {
     isInitializing,
     t,
   });
+
+  // Measure the path as soon as a game is opened, so the launch warning can
+  // appear before the play button is pressed.
+  const launchPreflight = useLaunchPreflight(
+    selectedGameId !== "" && streamStatus === "idle" && currentPage !== "settings",
+    settings.region,
+  );
+  const [dismissedLaunchWarningFor, setDismissedLaunchWarningFor] = useState("");
+  const launchRecommendedProfileId =
+    launchPreflight.pathRttMs === null ? null : profileIdForLatency(launchPreflight.pathRttMs);
+  const currentProfileId = profileIdFor(settings);
+  const showLaunchWarning =
+    launchRecommendedProfileId !== null
+    && isLowerProfile(launchRecommendedProfileId, currentProfileId)
+    && dismissedLaunchWarningFor !== selectedGameId;
 
   catalogOpsRef.current = {
     hydrateCatalogSnapshot,
@@ -3952,6 +3976,22 @@ export function App(): JSX.Element {
           initialQueueData={queueModalData}
           onConfirm={handleQueueModalConfirm}
           onCancel={handleQueueModalCancel}
+        />
+      )}
+      {showLaunchWarning && launchPreflight.pathRttMs !== null && launchRecommendedProfileId && (
+        <PreflightWarning
+          pathRttMs={launchPreflight.pathRttMs}
+          nvidiaRttMs={launchPreflight.nvidiaRttMs}
+          recommendedProfileId={launchRecommendedProfileId}
+          currentProfileId={currentProfileId}
+          onDismiss={() => setDismissedLaunchWarningFor(selectedGameId)}
+          onOpenStreamSettings={() => {
+            setSettingsFocusSection("stream");
+            if (currentPage !== "settings") {
+              setPageBeforeSettings(currentPage);
+            }
+            setCurrentPage("settings");
+          }}
         />
       )}
       {sessionVerdict && streamStatus === "idle" && (

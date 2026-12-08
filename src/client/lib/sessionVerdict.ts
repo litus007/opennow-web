@@ -17,6 +17,7 @@
 import type { Settings } from "@shared/gfn";
 
 import type { StreamDiagnostics } from "../platforms/gfn/webrtcClient";
+import type { PreflightProfileId } from "./streamPreflight";
 
 export type SessionVerdictIssue = "loss" | "jitter" | "fps" | "stable";
 
@@ -86,6 +87,14 @@ export function formatDuration(ms: number): string {
     return `${Math.floor(minutes / 60)} h ${minutes % 60} min`;
   }
   return minutes > 0 ? `${minutes} min ${seconds} s` : `${seconds} s`;
+}
+
+/** The class of settings currently in use, judged by the requested bitrate. */
+export function profileIdFor(settings: Pick<Settings, "maxBitrateMbps">): PreflightProfileId {
+  if (settings.maxBitrateMbps >= 30) return "high";
+  if (settings.maxBitrateMbps >= 15) return "balanced";
+  if (settings.maxBitrateMbps >= 9) return "light";
+  return "minimal";
 }
 
 function median(values: number[]): number {
