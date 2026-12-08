@@ -28,7 +28,7 @@ import {
   saveStoredRegionPingResults,
 } from "../../../utils/pingResultsStorage";
 import {
-  bestTotalPath,
+  everyPingFailed,
   fastestRegion,
   loadStoredRegionLatencyScope,
   loadStoredRegionNvidiaLatency,
@@ -225,15 +225,9 @@ export function SettingsStreamSection({
     return regions.find((region) => region.url === fastestNvidia.url)?.name ?? fastestNvidia.url;
   }, [fastestNvidia, regions]);
 
-  const bestTotal = useMemo(
-    () => bestTotalPath(regions, pingResults, nvidiaLatency),
-    [nvidiaLatency, pingResults, regions],
-  );
-
-  const bestTotalName = useMemo(() => {
-    if (!bestTotal) return null;
-    return regions.find((region) => region.url === bestTotal.url)?.name ?? bestTotal.url;
-  }, [bestTotal, regions]);
+  // Every region failing is a different story from "not measured yet": the
+  // sweep order and the 24-region cap fell back to the catalogue.
+  const allPingsFailed = useMemo(() => everyPingFailed(pingResults), [pingResults]);
 
   useEffect(() => {
     if (regions.length > 0 && pingResults.size > 0) {
@@ -626,41 +620,13 @@ export function SettingsStreamSection({
           </div>
 
           <div className="region-dropdown-list">
-            {bestTotal && bestTotalName ? (
-              <div className="region-nvidia-summary">
-                <Server size={12} />
-                <span>
-                  {t("settings.region.bestTotal", {
-                    region: bestTotalName,
-                    ms: bestTotal.totalMs,
-                  })}
-                  {nvidiaScope?.truncated && (
-                    <span className="region-nvidia-scope">
-                      {t("settings.region.nvidiaPartial", {
-                        measured: nvidiaScope.measured,
-                        total: nvidiaScope.total,
-                      })}
-                    </span>
-                  )}
-                </span>
-                {settings.region !== bestTotal.url && (
-                  <button
-                    type="button"
-                    className="region-nvidia-apply"
-                    title={t("settings.region.totalPathHint", {
-                      ping: bestTotal.browserPingMs,
-                      hop: bestTotal.serverNvidiaMs,
-                    })}
-                    onClick={() => {
-                      handleChange("region", bestTotal.url);
-                      setRegionDropdownOpen(false);
-                    }}
-                  >
-                    {t("settings.region.useBestTotal")}
-                  </button>
-                )}
+            {allPingsFailed && (
+              <div className="region-ping-failed">
+                <Wifi size={12} />
+                <span>{t("settings.region.pingFailed")}</span>
               </div>
-            ) : fastestNvidiaName && fastestNvidia ? (
+            )}
+            {fastestNvidiaName && fastestNvidia && (
               <div className="region-nvidia-summary">
                 <Server size={12} />
                 <span>
@@ -678,7 +644,7 @@ export function SettingsStreamSection({
                   )}
                 </span>
               </div>
-            ) : null}
+            )}
             <button
               className={`region-dropdown-item ${!settings.region ? "active" : ""}`}
               onClick={() => {

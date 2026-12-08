@@ -1,10 +1,13 @@
 /**
  * Region comparison for the web client.
  *
- * The browser can only time its own hop to a region, but the streaming path
- * also includes our server → NVIDIA. That second hop is invisible from the
- * browser and is exactly where a far-away server hurts, so it is measured by
- * the app server (one probe per region) and shown next to the browser ping.
+ * Two measurements, two different routes, so they are shown side by side and
+ * never added up:
+ *
+ * - the browser ping is the path the video itself takes to the region;
+ * - the server → NVIDIA hop only covers the control plane (creating, queueing
+ *   and signalling the session), because the WebRTC media connection is
+ *   established directly between the browser and NVIDIA's media endpoint.
  */
 
 import type { StreamRegion } from "@shared/gfn";
@@ -147,34 +150,16 @@ export function fastestRegion(results: RegionNvidiaLatency[]): RegionNvidiaLaten
   return best && best.rttMs !== null ? best : null;
 }
 
-export interface TotalPathRegion {
-  url: string;
-  browserPingMs: number;
-  serverNvidiaMs: number;
-  totalMs: number;
-}
-
 /**
- * The region that gives the shortest whole path: the browser's own hop plus our
- * server's hop to NVIDIA. Comparing only one half can pick a region that the
- * other half makes slow.
+ * A sweep where every region failed is not the same as a sweep still running:
+ * the picker has to say that its order fell back to the catalogue.
  */
-export function bestTotalPath(
-  regions: StreamRegion[],
-  browserPingByUrl: Map<string, number | null>,
-  serverNvidiaByUrl: Map<string, number | null>,
-): TotalPathRegion | null {
-  let best: TotalPathRegion | null = null;
-  for (const region of regions) {
-    const browserPingMs = browserPingByUrl.get(region.url);
-    const serverNvidiaMs = serverNvidiaByUrl.get(region.url);
-    if (typeof browserPingMs !== "number" || typeof serverNvidiaMs !== "number") continue;
-    const totalMs = browserPingMs + serverNvidiaMs;
-    if (!best || totalMs < best.totalMs) {
-      best = { url: region.url, browserPingMs, serverNvidiaMs, totalMs };
-    }
+export function everyPingFailed(pings: Map<string, number | null> | null | undefined): boolean {
+  if (!pings || pings.size === 0) return false;
+  for (const value of pings.values()) {
+    if (value !== null) return false;
   }
-  return best;
+  return true;
 }
 
 export function loadStoredRegionNvidiaLatency(): Map<string, number | null> {

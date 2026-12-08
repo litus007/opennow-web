@@ -543,7 +543,7 @@
         "regionUrl": "Adreça de la regió",
         "latencies": "Latències",
         "browserPing": "Ping del navegador a la regió",
-        "serverNvidia": "Servidor de Litsnow → NVIDIA",
+        "serverNvidia": "Servidor de Litsnow → NVIDIA (sessió, no vídeo)",
         "bestRegion": "Millor camí des del servidor",
         "partialScope": "Atenció: només s'han mesurat {{measured}} de {{total}} regions aquesta vegada; el «millor camí» no cobreix la resta",
         "notMeasured": "(sense mesurar)",
@@ -595,12 +595,10 @@
 
       "nvidiaMeasuring": "Mesurant el camí fins a NVIDIA…",
 
-      "nvidiaHint": "Temps del servidor de Litsnow fins a l'extrem d'NVIDIA d'aquesta regió; no és el ping del teu navegador.",
+      "nvidiaHint": "Temps del servidor de Litsnow fins a l'extrem d'NVIDIA d'aquesta regió. El vídeo no fa aquest recorregut: va del navegador directament a NVIDIA, així que aquesta xifra només afecta la sessió, la cua i el senyalitzat.",
 
       "nvidiaBest": "Millor des del servidor: {{region}} · {{ms}} ms",
-    "bestTotal": "Millor camí total: {{region}} · {{ms}} ms",
-    "useBestTotal": "Tria-la",
-    "totalPathHint": "Ping del navegador {{ping}} ms + salt del servidor {{hop}} ms",
+    "pingFailed": "No s'ha pogut mesurar cap regió des del navegador. L'ordre del desplegable i el límit de 24 regions van pel catàleg.",
     "nvidiaPartial": "Només s'han mesurat les {{measured}} regions amb millor ping de {{total}}; no és el millor de totes.",
       "noRegionsMatch": "Cap regió no coincideix amb \"{{query}}\""
     },
