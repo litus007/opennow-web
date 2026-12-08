@@ -2919,7 +2919,20 @@ export function App(): JSX.Element {
         status: sessionToConnect.status,
       });
 
-      await window.openNow.connectSignaling(buildSignalingConnectRequest(sessionToConnect));
+      // A session that was just created is not attached to this client yet. NVIDIA
+      // only pairs the streamer, and therefore only sends the SDP offer, once the
+      // client claims the seat with a RESUME; connecting the signalling socket on
+      // its own gets the peer registered and then nothing else.
+      await claimAndConnectSession({
+        sessionId: sessionToConnect.sessionId,
+        appId: Number.parseInt(sessionToConnect.appId ?? "", 10) || 0,
+        appLaunchMode: sessionToConnect.appLaunchMode,
+        enablePersistingInGameSettings: sessionToConnect.enablePersistingInGameSettings,
+        status: sessionToConnect.status,
+        streamingBaseUrl: sessionToConnect.streamingBaseUrl,
+        serverIp: sessionToConnect.serverIp,
+        signalingUrl: sessionToConnect.signalingUrl,
+      });
     } catch (error) {
       if (launchAbortRef.current) {
         return;
@@ -2953,7 +2966,6 @@ export function App(): JSX.Element {
     activeSessionProxyUrl,
     allKnownGames,
     buildCurrentStreamSettings,
-    buildSignalingConnectRequest,
     claimAndConnectSession,
     effectiveStreamingBaseUrl,
     pollSessionUntilReady,
