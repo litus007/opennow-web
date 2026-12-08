@@ -132,6 +132,17 @@ describe("SessionVerdictTracker", () => {
     expect(verdict?.rttPeakMs).toBe(38);
   });
 
+  it("keeps the worst RTT separately from the typical one", () => {
+    const tracker = new SessionVerdictTracker();
+    feed(tracker, 30, { rttMs: 30 });
+    now += 1_000;
+    tracker.ingest(stats({ rttMs: 150 }));
+
+    const verdict = tracker.finish(settings);
+    expect(verdict?.rttMs).toBe(30);
+    expect(verdict?.rttPeakMs).toBe(150);
+  });
+
   it("flags a real route clearly worse than the launch estimate", () => {
     const tracker = new SessionVerdictTracker();
     feed(tracker, 30, { rttMs: 90 });

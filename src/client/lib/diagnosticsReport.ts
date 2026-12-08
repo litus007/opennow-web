@@ -8,6 +8,8 @@
 import type { Settings } from "@shared/gfn";
 import { formatLogEntry, getLogCapture, redactSensitiveData } from "@shared/logger";
 
+import { formatDuration, type SessionVerdict } from "./sessionVerdict";
+
 type TranslateFunction = typeof import("../i18n").t;
 
 /** How many of the newest warnings/errors to include. */
@@ -35,6 +37,8 @@ export interface DiagnosticReportInput {
   /** Human-readable name of the selected region, when the catalogue has it. */
   regionName?: string | null;
   latencies?: DiagnosticLatencies;
+  /** Verdict of the last finished session, when one was kept. */
+  lastVerdict?: SessionVerdict | null;
   userAgent?: string;
   now?: Date;
 }
@@ -106,6 +110,45 @@ export function buildDiagnosticReport(input: DiagnosticReportInput): string {
   }
   if (settings.region.trim()) {
     lines.push(row("regionUrl", settings.region.trim()));
+  }
+
+  lines.push("", t(`${LABEL}.lastSession`));
+  const verdict = input.lastVerdict ?? null;
+  if (!verdict) {
+    lines.push(`  ${t(`${LABEL}.lastSessionNone`)}`);
+  } else {
+    const realRtt = verdict.rttMs > 0
+      ? `${verdict.rttMs} ms (${t(`${LABEL}.peak`)} ${formatMs(verdict.rttPeakMs)})`
+      : t(`${LABEL}.notMeasured`);
+    lines.push(
+      row("verdict", t(`sessionVerdict.issues.${verdict.issue}.title`)),
+      row("sessionDuration", formatDuration(verdict.durationMs)),
+      row("loss", `${verdict.lossPercent}% (${t(`${LABEL}.peak`)} ${verdict.lossPeakPercent}%)`),
+      row("jitter", `${verdict.jitterMs} ms (${t(`${LABEL}.peak`)} ${verdict.jitterPeakMs} ms)`),
+      row("rtt", realRtt),
+      row("fpsReal", `${verdict.medianFps} / ${verdict.minFps}`),
+      row("resolutionReal", verdict.resolution || "—"),
+      row("codec", verdict.codec || "—"),
+    );
+    if (verdict.routeWorseThanPreflight && verdict.preflightPathRttMs !== null) {
+      lines.push(
+        row("verdictRouteWorse", t(`${LABEL}.verdictRouteWorse`, {
+          preflight: verdict.preflightPathRttMs,
+          real: verdict.rttMs,
+        })),
+      );
+    }
+    const suggestion = verdict.suggestion;
+    if (!suggestion) {
+      lines.push(row("suggestion", t(`${LABEL}.suggestionNone`)));
+    } else {
+      const description = suggestion.change === "bitrate"
+        ? t(`${LABEL}.suggestionBitrate`, { bitrate: suggestion.maxBitrateMbps })
+        : suggestion.change === "fps"
+          ? t(`${LABEL}.suggestionFps`, { fps: suggestion.fps })
+          : t(`${LABEL}.suggestionResolution`, { resolution: suggestion.resolution });
+      lines.push(row("suggestion", description));
+    }
   }
 
   lines.push(

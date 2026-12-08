@@ -116,6 +116,7 @@ import {
 } from "./lib/pendingQueueSession";
 import { useLaunchPreflight } from "./hooks/useLaunchPreflight";
 import { SessionVerdictCard } from "./components/SessionVerdictCard";
+import { saveLastSessionVerdict } from "./lib/lastSessionVerdict";
 import { PreflightWarning } from "./components/PreflightWarning";
 import { QueuedSessionPrompt } from "./components/QueuedSessionPrompt";
 import { applyAccentColor, applyTheme, applyTranslucentUI } from "./lib/uiCustomization";
@@ -743,6 +744,8 @@ export function App(): JSX.Element {
     verdictTracker.reset();
     if (verdict) {
       setSessionVerdict(verdict);
+      // Also kept for the diagnostic report, which outlives this card.
+      saveLastSessionVerdict(verdict);
     }
 
     diagnosticsStore.set(defaultDiagnostics());
@@ -2981,6 +2984,9 @@ export function App(): JSX.Element {
     setResumableFailedSession(null);
     clearPendingQueueSession();
     setPendingQueue(null);
+    // A resumed queue slot is still the session you were promised, so keep the
+    // estimate the verdict compares against.
+    preflightAtLaunchRef.current = launchPreflightRef.current.pathRttMs;
     setStreamingGame(candidate.game);
     setSessionStartedAtMs(null);
     setRemoteStreamWarning(null);

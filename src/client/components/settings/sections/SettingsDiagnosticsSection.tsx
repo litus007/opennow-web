@@ -5,6 +5,7 @@ import type { Settings, StreamRegion } from "@shared/gfn";
 
 import { useTranslation } from "../../../i18n";
 import { buildDiagnosticReport, type DiagnosticLatencies } from "../../../lib/diagnosticsReport";
+import { loadLastSessionVerdict } from "../../../lib/lastSessionVerdict";
 import {
   fastestRegion,
   loadStoredRegionLatencyScope,
@@ -107,7 +108,7 @@ export function SettingsDiagnosticsSection({ showAll, settings, regions }: Setti
 
   const handleCopyReport = useCallback(async (): Promise<void> => {
     const { regionName, latencies } = collectLatencies(settings, regions);
-    const report = buildDiagnosticReport({ settings, t, regionName, latencies });
+    const report = buildDiagnosticReport({ settings, t, regionName, latencies, lastVerdict: loadLastSessionVerdict() });
     try {
       await navigator.clipboard.writeText(report);
     } catch {

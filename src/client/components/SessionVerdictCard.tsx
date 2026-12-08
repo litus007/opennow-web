@@ -73,7 +73,7 @@ export function SessionVerdictCard({ verdict, onApply, onDismiss }: SessionVerdi
         </div>
         <div>
           <dt>{t("sessionVerdict.rtt")}</dt>
-          <dd>{verdict.rttMs > 0 ? `${verdict.rttMs} ms` : "—"}</dd>
+          <dd>{verdict.rttMs > 0 ? `${verdict.rttMs} / ${verdict.rttPeakMs} ms` : "—"}</dd>
         </div>
         <div>
           <dt>{t("sessionVerdict.fps")}</dt>

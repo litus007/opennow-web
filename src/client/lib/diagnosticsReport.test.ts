@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { Settings } from "@shared/gfn";
 
 import { buildDiagnosticReport } from "./diagnosticsReport";
+import type { SessionVerdict } from "./sessionVerdict";
 
 const settings = {
   resolution: "1920x1080",
@@ -35,6 +36,41 @@ describe("buildDiagnosticReport", () => {
     expect(report).toContain(
       "settings.diagnostics.report.regionUrl: https://np-ams-1.cloudmatchbeta.nvidiagrid.net/",
     );
+  });
+
+  it("includes the last session's real RTT and verdict", () => {
+    const lastVerdict: SessionVerdict = {
+      durationMs: 600_000,
+      samples: 600,
+      lossPercent: 0.4,
+      lossPeakPercent: 3,
+      jitterMs: 4,
+      jitterPeakMs: 12,
+      avgFps: 58,
+      medianFps: 59,
+      minFps: 42,
+      rttMs: 90,
+      rttPeakMs: 150,
+      preflightPathRttMs: 30,
+      routeWorseThanPreflight: true,
+      resolution: "1920x1080",
+      codec: "H264",
+      issue: "loss",
+      suggestion: { change: "bitrate", resolution: "1920x1080", fps: 60, maxBitrateMbps: 14 },
+    };
+
+    const report = buildDiagnosticReport({ settings, t, lastVerdict, userAgent: "test-agent" });
+
+    expect(report).toContain("settings.diagnostics.report.lastSession");
+    expect(report).toContain("settings.diagnostics.report.verdict: sessionVerdict.issues.loss.title");
+    expect(report).toContain("settings.diagnostics.report.rtt: 90 ms");
+    expect(report).toContain("settings.diagnostics.report.verdictRouteWorse");
+    expect(report).toContain("settings.diagnostics.report.suggestion: settings.diagnostics.report.suggestionBitrate");
+  });
+
+  it("says there is no session when no verdict was kept", () => {
+    const report = buildDiagnosticReport({ settings, t, userAgent: "test-agent" });
+    expect(report).toContain("settings.diagnostics.report.lastSessionNone");
   });
 
   it("says so when nothing has been measured yet", () => {
