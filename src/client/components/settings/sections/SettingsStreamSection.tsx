@@ -169,6 +169,7 @@ export function SettingsStreamSection({
     setIsMeasuringNvidia(true);
     try {
       const run = await measureRegionNvidiaLatencies(regions, {
+        browserPingByUrl: pingResults,
         onResult: (result) => {
           setNvidiaLatency((previous) => new Map(previous).set(result.url, result.rttMs));
         },
@@ -184,7 +185,7 @@ export function SettingsStreamSection({
     } finally {
       setIsMeasuringNvidia(false);
     }
-  }, [isMeasuringNvidia, regions]);
+  }, [isMeasuringNvidia, pingResults, regions]);
 
   const fastestNvidia = useMemo(() => {
     const results: RegionNvidiaLatency[] = [...nvidiaLatency.entries()].map(([url, rttMs]) => ({

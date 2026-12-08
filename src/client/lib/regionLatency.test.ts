@@ -4,6 +4,7 @@ import type { StreamRegion } from "@shared/gfn";
 import {
   fastestRegion,
   loadStoredRegionLatencyScope,
+  orderRegionsForMeasurement,
   loadStoredRegionNvidiaLatency,
   measureRegionNvidiaLatencies,
   REGION_NVIDIA_LATENCY_STORAGE_KEY,
@@ -50,6 +51,41 @@ describe("fastestRegion", () => {
   });
 });
 
+describe("orderRegionsForMeasurement", () => {
+  function regions(count: number): StreamRegion[] {
+    return Array.from({ length: count }, (_, index) => ({
+      url: `https://region-${index}.nvidiagrid.net/`,
+      name: `Region ${index}`,
+    })) as unknown as StreamRegion[];
+  }
+
+  it("puts the closest regions first and keeps unpinged ones last in catalogue order", () => {
+    const list = regions(4);
+    const pings = new Map<string, number | null>([
+      [list[3]!.url, 12],
+      [list[1]!.url, 40],
+      [list[0]!.url, 25],
+    ]);
+
+    const ordered = orderRegionsForMeasurement(list, pings);
+
+    expect(ordered.map((region) => region.url)).toEqual([
+      list[3]!.url,
+      list[0]!.url,
+      list[1]!.url,
+      list[2]!.url,
+    ]);
+  });
+
+  it("leaves the catalogue order alone when no ping is known", () => {
+    const list = regions(3);
+    expect(orderRegionsForMeasurement(list, new Map()).map((region) => region.url))
+      .toEqual(list.map((region) => region.url));
+    expect(orderRegionsForMeasurement(list, null).map((region) => region.url))
+      .toEqual(list.map((region) => region.url));
+  });
+});
+
 describe("measureRegionNvidiaLatencies", () => {
   function regions(count: number): StreamRegion[] {
     return Array.from({ length: count }, (_, index) => ({
@@ -71,6 +107,25 @@ describe("measureRegionNvidiaLatencies", () => {
     expect(run.total).toBe(5);
     expect(run.truncated).toBe(true);
     expect(run.scope).toEqual({ measured: 2, total: 5, truncated: true });
+  });
+
+  it("spends the cap on the regions closest to the player, not the first in the catalogue", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response(JSON.stringify({ host: "edge.nvidiagrid.net", rttMs: 20 }), { status: 200 })),
+    );
+    const list = regions(4);
+    const pings = new Map<string, number | null>([
+      [list[0]!.url, 90],
+      [list[1]!.url, 15],
+      [list[2]!.url, 60],
+      [list[3]!.url, 30],
+    ]);
+
+    const run = await measureRegionNvidiaLatencies(list, { limit: 2, browserPingByUrl: pings });
+
+    expect(run.results.map((result) => result.url)).toEqual([list[1]!.url, list[3]!.url]);
+    expect(run.scope).toEqual({ measured: 2, total: 4, truncated: true });
   });
 
   it("does not claim a truncated sweep when every region fit", async () => {

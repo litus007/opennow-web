@@ -59,12 +59,43 @@ async function measureOne(region: StreamRegion): Promise<RegionNvidiaLatency> {
   }
 }
 
+/**
+ * The cap must not throw away the regions closest to the player, so the browser
+ * ping decides who gets measured first. Unpinged regions keep their catalogue
+ * order and come after the measured ones.
+ */
+export function orderRegionsForMeasurement(
+  regions: StreamRegion[],
+  browserPingByUrl?: Map<string, number | null> | null,
+): StreamRegion[] {
+  if (!browserPingByUrl || browserPingByUrl.size === 0) return [...regions];
+
+  return regions
+    .map((region, index) => ({
+      region,
+      index,
+      pingMs: browserPingByUrl.get(region.url) ?? null,
+    }))
+    .sort((left, right) => {
+      if (left.pingMs === null && right.pingMs === null) return left.index - right.index;
+      if (left.pingMs === null) return 1;
+      if (right.pingMs === null) return -1;
+      return left.pingMs - right.pingMs;
+    })
+    .map((entry) => entry.region);
+}
+
 export async function measureRegionNvidiaLatencies(
   regions: StreamRegion[],
-  options: { onResult?: (result: RegionNvidiaLatency) => void; limit?: number } = {},
+  options: {
+    onResult?: (result: RegionNvidiaLatency) => void;
+    limit?: number;
+    /** Browser ping per region URL, used to measure the closest regions first. */
+    browserPingByUrl?: Map<string, number | null> | null;
+  } = {},
 ): Promise<RegionNvidiaLatencyRun> {
   const limit = Math.max(1, Math.min(options.limit ?? REGION_LATENCY_MAX_REGIONS, REGION_LATENCY_MAX_REGIONS));
-  const targets = regions.slice(0, limit);
+  const targets = orderRegionsForMeasurement(regions, options.browserPingByUrl).slice(0, limit);
   const results = new Array<RegionNvidiaLatency>(targets.length);
   let nextIndex = 0;
 
