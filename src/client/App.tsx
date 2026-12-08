@@ -107,12 +107,13 @@ import {
   type SessionSuggestion,
   type SessionVerdict,
 } from "./lib/sessionVerdict";
-import { formatResolution, isLowerProfile, profileIdForLatency } from "./lib/streamPreflight";
+import { formatResolution } from "./lib/streamPreflight";
 import { useLaunchPreflight } from "./hooks/useLaunchPreflight";
 import { SessionVerdictCard } from "./components/SessionVerdictCard";
 import { PreflightWarning } from "./components/PreflightWarning";
 import { applyAccentColor, applyTheme, applyTranslucentUI } from "./lib/uiCustomization";
 import { useTranslation } from "./i18n";
+import { isRetryableRequestError } from "./api";
 
 // UI Components
 import { LoginScreen } from "./components/LoginScreen";
@@ -148,6 +149,40 @@ function isNvidiaProvider(provider: LoginProvider | null | undefined): boolean {
 
 const SESSION_READY_POLL_INTERVAL_MS = 2000;
 const SESSION_AD_POLL_INTERVAL_MS = 30000;
+/** Total path latency (browser → us + us → NVIDIA) above which we warn before launching. */
+const LAUNCH_WARNING_PATH_RTT_MS = 90;
+/**
+ * A queue/setup poll can fail on a blip (our upstream timing out, a dropped
+ * tunnel). Keep the session and retry instead of failing the whole launch;
+ * 10 failures at 2 s each is roughly 20 s of bad luck.
+ */
+const MAX_TRANSIENT_POLL_FAILURES = 10;
+const DISMISSED_LAUNCH_WARNINGS_KEY = "opennow.launchWarning.dismissedGames";
+
+/** Game ids whose launch warning the user closed, kept across reloads. */
+function loadDismissedLaunchWarnings(): Record<string, number> {
+  try {
+    const raw = localStorage.getItem(DISMISSED_LAUNCH_WARNINGS_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as unknown;
+    if (!parsed || typeof parsed !== "object") return {};
+    const dismissed: Record<string, number> = {};
+    for (const [id, at] of Object.entries(parsed as Record<string, unknown>)) {
+      if (id !== "" && typeof at === "number") dismissed[id] = at;
+    }
+    return dismissed;
+  } catch {
+    return {};
+  }
+}
+
+function saveDismissedLaunchWarnings(value: Record<string, number>): void {
+  try {
+    localStorage.setItem(DISMISSED_LAUNCH_WARNINGS_KEY, JSON.stringify(value));
+  } catch {
+    // Storage can be full or disabled; the warning simply shows up again.
+  }
+}
 const PLAYTIME_RESYNC_INTERVAL_MS = 5 * 60 * 1000;
 const FREE_TIER_30_MIN_WARNING_SECONDS = 30 * 60;
 const FREE_TIER_15_MIN_WARNING_SECONDS = 15 * 60;
@@ -573,14 +608,14 @@ export function App(): JSX.Element {
     selectedGameId !== "" && streamStatus === "idle" && currentPage !== "settings",
     settings.region,
   );
-  const [dismissedLaunchWarningFor, setDismissedLaunchWarningFor] = useState("");
-  const launchRecommendedProfileId =
-    launchPreflight.pathRttMs === null ? null : profileIdForLatency(launchPreflight.pathRttMs);
-  const currentProfileId = profileIdFor(settings);
+  const [dismissedLaunchWarnings, setDismissedLaunchWarnings] = useState<Record<string, number>>(
+    () => loadDismissedLaunchWarnings(),
+  );
   const showLaunchWarning =
-    launchRecommendedProfileId !== null
-    && isLowerProfile(launchRecommendedProfileId, currentProfileId)
-    && dismissedLaunchWarningFor !== selectedGameId;
+    selectedGameId !== ""
+    && launchPreflight.pathRttMs !== null
+    && launchPreflight.pathRttMs >= LAUNCH_WARNING_PATH_RTT_MS
+    && dismissedLaunchWarnings[selectedGameId] === undefined;
 
   catalogOpsRef.current = {
     hydrateCatalogSnapshot,
@@ -2681,6 +2716,7 @@ export function App(): JSX.Element {
       let latestSession = newSession;
       let isInQueueMode = isSessionInQueue(newSession);
       let attempt = 0;
+      let consecutivePollFailures = 0;
 
       while (true) {
         attempt++;
@@ -2733,16 +2769,34 @@ export function App(): JSX.Element {
           return;
         }
 
-        const polled = await window.openNow.pollSession({
-          token: token || undefined,
-          streamingBaseUrl: newSession.streamingBaseUrl ?? effectiveStreamingBaseUrl,
-          serverIp: newSession.serverIp,
-          zone: newSession.zone,
-          sessionId: newSession.sessionId,
-          clientId: newSession.clientId,
-          deviceId: newSession.deviceId,
-          proxyUrl: sessionProxyUrl,
-        });
+        let polled: SessionInfo;
+        try {
+          polled = await window.openNow.pollSession({
+            token: token || undefined,
+            streamingBaseUrl: newSession.streamingBaseUrl ?? effectiveStreamingBaseUrl,
+            serverIp: newSession.serverIp,
+            zone: newSession.zone,
+            sessionId: newSession.sessionId,
+            clientId: newSession.clientId,
+            deviceId: newSession.deviceId,
+            proxyUrl: sessionProxyUrl,
+          });
+          consecutivePollFailures = 0;
+        } catch (error) {
+          if (launchAbortRef.current) {
+            return;
+          }
+          consecutivePollFailures += 1;
+          if (!isRetryableRequestError(error) || consecutivePollFailures > MAX_TRANSIENT_POLL_FAILURES) {
+            throw error;
+          }
+          console.warn(
+            `Poll failed (${consecutivePollFailures}/${MAX_TRANSIENT_POLL_FAILURES}); keeping the session and retrying:`,
+            error,
+          );
+          updateLoadingStep(isSessionInQueue(latestSession) ? "queue" : "setup");
+          continue;
+        }
 
         if (launchAbortRef.current) {
           return;
@@ -3978,13 +4032,20 @@ export function App(): JSX.Element {
           onCancel={handleQueueModalCancel}
         />
       )}
-      {showLaunchWarning && launchPreflight.pathRttMs !== null && launchRecommendedProfileId && (
+      {showLaunchWarning && launchPreflight.pathRttMs !== null && (
         <PreflightWarning
           pathRttMs={launchPreflight.pathRttMs}
+          appRttMs={launchPreflight.appRttMs}
           nvidiaRttMs={launchPreflight.nvidiaRttMs}
-          recommendedProfileId={launchRecommendedProfileId}
           currentSettingsLabel={`${formatResolution(settings.resolution)} · ${settings.fps} fps · ${settings.maxBitrateMbps} Mbps`}
-          onDismiss={() => setDismissedLaunchWarningFor(selectedGameId)}
+          onDismiss={() => {
+            if (selectedGameId === "") return;
+            setDismissedLaunchWarnings((previous) => {
+              const next = { ...previous, [selectedGameId]: Date.now() };
+              saveDismissedLaunchWarnings(next);
+              return next;
+            });
+          }}
           onOpenStreamSettings={() => {
             setSettingsFocusSection("stream");
             if (currentPage !== "settings") {

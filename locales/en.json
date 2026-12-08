@@ -4,9 +4,9 @@
     "close": "Close"
   },
   "preflightWarning": {
-    "title": "Full path ~{{ms}} ms",
-    "body": "With this latency the {{recommended}} is what fits (the server takes {{nvidia}} ms to reach NVIDIA). You are on {{current}}: before launching, you may want to lower something.",
-    "bodyNoNvidia": "I could not measure the server-to-NVIDIA hop, but with what I see the {{recommended}} is what fits. You are on {{current}}.",
+    "title": "High latency: ~{{ms}} ms",
+    "body": "Your browser takes {{app}} ms to reach the Litsnow server and the server {{nvidia}} ms to reach NVIDIA. You are on {{current}}. If it stutters or pixelates, lower the bitrate or the resolution.",
+    "bodyNoNvidia": "Your browser takes {{app}} ms to reach the Litsnow server; the hop to NVIDIA could not be measured. You are on {{current}}. If it stutters, lower the bitrate or the resolution.",
     "open": "Adjust streaming"
   },
   "sessionVerdict": {

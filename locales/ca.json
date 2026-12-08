@@ -4,9 +4,9 @@
     "close": "Tanca"
   },
   "preflightWarning": {
-    "title": "Camí complet ~{{ms}} ms",
-    "body": "Amb aquesta latència, el que encaixa és el {{recommended}} (el servidor fa {{nvidia}} ms fins a NVIDIA). Ara vas a {{current}}: abans de llançar, potser vols baixar alguna cosa.",
-    "bodyNoNvidia": "No he pogut mesurar el tram del servidor fins a NVIDIA, però amb el que hi ha el {{recommended}} és el que encaixa. Ara vas a {{current}}.",
+    "title": "Latència alta: ~{{ms}} ms",
+    "body": "El navegador fa {{app}} ms fins al servidor de Litsnow i el servidor {{nvidia}} ms fins a NVIDIA. Ara vas a {{current}}. Si notes estrebades o píxels, baixa el bitrate o la resolució.",
+    "bodyNoNvidia": "El navegador fa {{app}} ms fins al servidor de Litsnow; el tram fins a NVIDIA no s'ha pogut mesurar. Ara vas a {{current}}. Si notes estrebades, baixa el bitrate o la resolució.",
     "open": "Ajusta l'emissió"
   },
   "sessionVerdict": {

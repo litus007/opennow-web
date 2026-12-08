@@ -28,6 +28,18 @@ export class NetworkError extends Error {
   }
 }
 
+/**
+ * True for failures that may clear up on their own: an unreachable server or a
+ * 5xx from our own proxy (the upstream poll timed out, the tunnel dropped...).
+ */
+export function isRetryableRequestError(error: unknown): boolean {
+  if (error instanceof NetworkError) return true;
+  const status = error && typeof error === "object" && "status" in error
+    ? (error as { status?: unknown }).status
+    : undefined;
+  return typeof status === "number" && status >= 500;
+}
+
 export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
   let response: Response;
   try {
@@ -46,7 +58,9 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
   }
   if (!response.ok) {
     const payload = await response.json().catch(() => null) as { error?: string } | null;
-    throw new Error(payload?.error ?? `Request failed (${response.status})`);
+    const error = new Error(payload?.error ?? `Request failed (${response.status})`) as Error & { status?: number };
+    error.status = response.status;
+    throw error;
   }
   if (response.status === 204) return undefined as T;
   return response.json() as Promise<T>;

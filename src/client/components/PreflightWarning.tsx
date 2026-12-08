@@ -2,12 +2,12 @@ import { Gauge, X } from "lucide-react";
 import type { JSX } from "react";
 
 import { useTranslation } from "../i18n";
-import type { PreflightProfileId } from "../lib/streamPreflight";
 
 export interface PreflightWarningProps {
+  /** Browser → Litsnow + Litsnow → NVIDIA, in ms. */
   pathRttMs: number;
+  appRttMs: number | null;
   nvidiaRttMs: number | null;
-  recommendedProfileId: PreflightProfileId;
   /** The user's actual settings, e.g. "3840×2160 · 60 fps · 40 Mbps". */
   currentSettingsLabel: string;
   onOpenStreamSettings: () => void;
@@ -16,8 +16,8 @@ export interface PreflightWarningProps {
 
 export function PreflightWarning({
   pathRttMs,
+  appRttMs,
   nvidiaRttMs,
-  recommendedProfileId,
   currentSettingsLabel,
   onOpenStreamSettings,
   onDismiss,
@@ -36,11 +36,11 @@ export function PreflightWarning({
         <span>
           {nvidiaRttMs === null
             ? t("preflightWarning.bodyNoNvidia", {
-                recommended: t(`settings.preflight.profiles.${recommendedProfileId}`),
+                app: appRttMs ?? "?",
                 current: currentSettingsLabel,
               })
             : t("preflightWarning.body", {
-                recommended: t(`settings.preflight.profiles.${recommendedProfileId}`),
+                app: appRttMs ?? "?",
                 nvidia: nvidiaRttMs,
                 current: currentSettingsLabel,
               })}
