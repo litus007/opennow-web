@@ -11,17 +11,21 @@
     "fps": "FPS (mitjana / pitjor)",
     "resolution": "Resolució real",
     "codec": "Còdec",
-    "apply": "Baixa a {{profile}} ({{bitrate}} Mbps)",
+    "apply": {
+      "bitrate": "Baixa a {{bitrate}} Mbps",
+      "fps": "Baixa a {{fps}} fps",
+      "resolution": "Baixa a {{resolution}}"
+    },
     "keep": "Ara no",
     "close": "Tanca",
     "issues": {
       "loss": {
-        "title": "El perfil era massa alt",
-        "body": "Durant la sessió es perdien paquets (fins a {{loss}}%). Amb menys bitrate el stream sol anar més estable."
+        "title": "La configuració era massa alta",
+        "body": "Hi havia pèrdua de paquets sostinguda (típicament {{loss}}%, pics de {{lossPeak}}%). Primer baixo el bitrate; la resolució no cal tocar-la."
       },
       "jitter": {
         "title": "La línia anava inestable",
-        "body": "El jitter arribava a {{jitter}} ms, així que la imatge arriba a salts encara que la mitjana sembli bona. Baixar el bitrate ajuda."
+        "body": "El jitter es mantenia alt (típicament {{jitter}} ms, pics de {{jitterPeak}} ms), així que la imatge arriba a salts encara que la mitjana sembli bona."
       },
       "fps": {
         "title": "No s'arribava als FPS demanats",

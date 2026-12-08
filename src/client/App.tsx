@@ -101,9 +101,8 @@ import {
   toLoadingStatus,
 } from "./lib/sessionState";
 import { defaultDiagnostics, mergeNativeStreamStats } from "./lib/streamDiagnostics";
-import { SessionVerdictTracker, type SessionVerdict } from "./lib/sessionVerdict";
+import { SessionVerdictTracker, type SessionSuggestion, type SessionVerdict } from "./lib/sessionVerdict";
 import { SessionVerdictCard } from "./components/SessionVerdictCard";
-import type { PreflightProfile } from "./lib/streamPreflight";
 import { applyAccentColor, applyTheme, applyTranslucentUI } from "./lib/uiCustomization";
 import { useTranslation } from "./i18n";
 
@@ -3301,12 +3300,18 @@ export function App(): JSX.Element {
     }
   }, [endPlaytimeSession, markExplicitSignalingShutdown, refreshNavbarActiveSession, resetLaunchRuntime, resolveExitPrompt, stopSessionByTarget, streamingGame]);
 
-  const handleApplyVerdictProfile = useCallback((profile: PreflightProfile): void => {
-    void updateSetting("resolution", profile.resolution);
-    void updateSetting("fps", profile.fps);
-    void updateSetting("maxBitrateMbps", profile.maxBitrateMbps);
+  const handleApplyVerdictSuggestion = useCallback((suggestion: SessionSuggestion): void => {
+    if (suggestion.resolution !== settings.resolution) {
+      void updateSetting("resolution", suggestion.resolution);
+    }
+    if (suggestion.fps !== settings.fps) {
+      void updateSetting("fps", suggestion.fps);
+    }
+    if (suggestion.maxBitrateMbps !== settings.maxBitrateMbps) {
+      void updateSetting("maxBitrateMbps", suggestion.maxBitrateMbps);
+    }
     setSessionVerdict(null);
-  }, [updateSetting]);
+  }, [settings.fps, settings.maxBitrateMbps, settings.resolution, updateSetting]);
 
   const handleDismissLaunchError = useCallback(async () => {
     markExplicitSignalingShutdown();
@@ -3952,7 +3957,7 @@ export function App(): JSX.Element {
       {sessionVerdict && streamStatus === "idle" && (
         <SessionVerdictCard
           verdict={sessionVerdict}
-          onApply={handleApplyVerdictProfile}
+          onApply={handleApplyVerdictSuggestion}
           onDismiss={() => setSessionVerdict(null)}
         />
       )}

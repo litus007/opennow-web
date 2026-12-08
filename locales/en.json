@@ -11,17 +11,21 @@
     "fps": "FPS (average / worst)",
     "resolution": "Actual resolution",
     "codec": "Codec",
-    "apply": "Drop to {{profile}} ({{bitrate}} Mbps)",
+    "apply": {
+      "bitrate": "Drop to {{bitrate}} Mbps",
+      "fps": "Drop to {{fps}} fps",
+      "resolution": "Drop to {{resolution}}"
+    },
     "keep": "Not now",
     "close": "Close",
     "issues": {
       "loss": {
-        "title": "The profile was too much",
-        "body": "Packets were being lost during the session (up to {{loss}}%). Less bitrate usually makes the stream steadier."
+        "title": "Your settings were too much",
+        "body": "Packets were being lost throughout the session (typically {{loss}}%, peaks of {{lossPeak}}%). I lower the bitrate first; the resolution does not need to change."
       },
       "jitter": {
         "title": "Your line was unstable",
-        "body": "Jitter reached {{jitter}} ms, so the picture stutters even when the average looks fine. Lowering the bitrate helps."
+        "body": "Jitter stayed high (typically {{jitter}} ms, peaks of {{jitterPeak}} ms), so the picture stutters even when the average looks fine."
       },
       "fps": {
         "title": "It never reached the requested FPS",

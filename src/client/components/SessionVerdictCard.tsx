@@ -2,18 +2,26 @@ import { ArrowDownRight, X } from "lucide-react";
 import type { JSX } from "react";
 
 import { useTranslation } from "../i18n";
-import { formatDuration, type SessionVerdict } from "../lib/sessionVerdict";
-import { formatResolution, type PreflightProfile } from "../lib/streamPreflight";
+import { formatDuration, type SessionSuggestion, type SessionVerdict } from "../lib/sessionVerdict";
+import { formatResolution } from "../lib/streamPreflight";
 
 export interface SessionVerdictCardProps {
   verdict: SessionVerdict;
-  onApply: (profile: PreflightProfile) => void;
+  onApply: (suggestion: SessionSuggestion) => void;
   onDismiss: () => void;
 }
 
 export function SessionVerdictCard({ verdict, onApply, onDismiss }: SessionVerdictCardProps): JSX.Element {
   const { t } = useTranslation();
-  const profile = verdict.suggestedProfile;
+  const suggestion = verdict.suggestion;
+
+  const applyLabel = suggestion
+    ? suggestion.change === "bitrate"
+      ? t("sessionVerdict.apply.bitrate", { bitrate: suggestion.maxBitrateMbps })
+      : suggestion.change === "fps"
+        ? t("sessionVerdict.apply.fps", { fps: suggestion.fps })
+        : t("sessionVerdict.apply.resolution", { resolution: formatResolution(suggestion.resolution) })
+    : null;
 
   return (
     <div className="session-verdict" role="status" aria-live="polite">
@@ -28,8 +36,10 @@ export function SessionVerdictCard({ verdict, onApply, onDismiss }: SessionVerdi
       <p className="session-verdict-body">
         {t(`sessionVerdict.issues.${verdict.issue}.body`, {
           loss: verdict.lossPercent,
+          lossPeak: verdict.lossPeakPercent,
           jitter: verdict.jitterMs,
-          fps: verdict.avgFps,
+          jitterPeak: verdict.jitterPeakMs,
+          fps: verdict.medianFps,
         })}
       </p>
 
@@ -48,7 +58,7 @@ export function SessionVerdictCard({ verdict, onApply, onDismiss }: SessionVerdi
         </div>
         <div>
           <dt>{t("sessionVerdict.fps")}</dt>
-          <dd>{`${verdict.avgFps} / ${verdict.minFps}`}</dd>
+          <dd>{`${verdict.medianFps} / ${verdict.minFps}`}</dd>
         </div>
         <div>
           <dt>{t("sessionVerdict.resolution")}</dt>
@@ -61,17 +71,14 @@ export function SessionVerdictCard({ verdict, onApply, onDismiss }: SessionVerdi
       </dl>
 
       <div className="session-verdict-actions">
-        {profile && (
-          <button type="button" className="session-verdict-apply" onClick={() => onApply(profile)}>
+        {suggestion && applyLabel && (
+          <button type="button" className="session-verdict-apply" onClick={() => onApply(suggestion)}>
             <ArrowDownRight size={14} />
-            {t("sessionVerdict.apply", {
-              profile: t(`settings.preflight.profiles.${profile.id}`),
-              bitrate: profile.maxBitrateMbps,
-            })}
+            {applyLabel}
           </button>
         )}
         <button type="button" className="session-verdict-dismiss" onClick={onDismiss}>
-          {profile ? t("sessionVerdict.keep") : t("sessionVerdict.close")}
+          {suggestion ? t("sessionVerdict.keep") : t("sessionVerdict.close")}
         </button>
       </div>
     </div>
