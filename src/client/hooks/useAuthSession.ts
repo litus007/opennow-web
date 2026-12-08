@@ -142,7 +142,7 @@ export function useAuthSession({
     if (hasInitializedRef.current) return;
     hasInitializedRef.current = true;
 
-    const initialize = async () => {
+    const initialize = async (attempt = 0): Promise<void> => {
       try {
         // A freshly woken server can answer the first requests with a gateway
         // error, which used to leave the login screen without any provider to
@@ -153,7 +153,10 @@ export function useAuthSession({
 
         setStartupStatusMessage(t("auth.status.restoringSavedSession"));
         const providerList = await withRetry(() => window.openNow.getLoginProviders(), 5);
-        const sessionResult = await window.openNow.getAuthSession();
+        // Publish the provider list as soon as it exists, so a later failure
+        // cannot leave the login screen without anything to choose.
+        setProviders(providerList);
+        const sessionResult = await withRetry(() => window.openNow.getAuthSession(), 3);
         const accounts = await window.openNow.getSavedAccounts();
         const persistedSession = sessionResult.session;
 
@@ -209,6 +212,14 @@ export function useAuthSession({
         setIsInitializing(false);
       } catch (error) {
         console.error("Initialization failed:", error);
+        // A deploy in progress or a sleeping instance can answer with a gateway
+        // error for a while; keep trying instead of stranding an empty screen.
+        if (attempt < 12) {
+          setStartupStatusMessage(t("auth.status.restoringSavedSession"));
+          await sleep(5000);
+          await initialize(attempt + 1);
+          return;
+        }
         setStartupStatusMessage(t("auth.status.sessionRestoreFailed"));
         setIsInitializing(false);
       }
