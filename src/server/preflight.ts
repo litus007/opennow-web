@@ -11,6 +11,26 @@ import { buildGfnLcarsHeaders } from "./gfn/clientHeaders";
 const DEFAULT_BASE_URL = "https://prod.cloudmatchbeta.nvidiagrid.net/";
 const SAMPLES = 3;
 const SAMPLE_TIMEOUT_MS = 4_000;
+/**
+ * The region picker measures every region, and the pre-flight measures again:
+ * a short cache keeps that from turning into a burst of probes at NVIDIA. The
+ * value is a network path estimate, so a minute of staleness costs nothing.
+ */
+const CACHE_TTL_MS = 60_000;
+
+interface CacheEntry {
+  atMs: number;
+  result: NvidiaLatencyResult;
+}
+
+const cache = new Map<string, CacheEntry>();
+const inFlight = new Map<string, Promise<NvidiaLatencyResult>>();
+
+/** Test hook: forget every cached probe. */
+export function clearNvidiaLatencyCache(): void {
+  cache.clear();
+  inFlight.clear();
+}
 
 export interface NvidiaLatencyResult {
   /** Host that was probed, e.g. prod.cloudmatchbeta.nvidiagrid.net. */
@@ -66,6 +86,27 @@ export async function measureNvidiaLatency(
     return { host: null, rttMs: null, samples: 0 };
   }
   const base = normalized ?? DEFAULT_BASE_URL;
+
+  const cached = cache.get(base);
+  if (cached && Date.now() - cached.atMs < CACHE_TTL_MS) return cached.result;
+
+  // Two callers asking for the same region share one set of probes.
+  const pending = inFlight.get(base);
+  if (pending) return pending;
+
+  const promise = probeBase(base)
+    .then((result) => {
+      cache.set(base, { atMs: Date.now(), result });
+      return result;
+    })
+    .finally(() => {
+      inFlight.delete(base);
+    });
+  inFlight.set(base, promise);
+  return promise;
+}
+
+async function probeBase(base: string): Promise<NvidiaLatencyResult> {
   const host = new URL(base).hostname;
   const headers = buildGfnLcarsHeaders({
     token: undefined,

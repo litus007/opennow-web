@@ -1,10 +1,12 @@
 import { Check, Copy, RefreshCw } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import type { JSX } from "react";
-import type { Settings } from "@shared/gfn";
+import type { Settings, StreamRegion } from "@shared/gfn";
 
 import { useTranslation } from "../../../i18n";
-import { buildDiagnosticReport } from "../../../lib/diagnosticsReport";
+import { buildDiagnosticReport, type DiagnosticLatencies } from "../../../lib/diagnosticsReport";
+import { fastestRegion, loadStoredRegionNvidiaLatency } from "../../../lib/regionLatency";
+import { loadStoredRegionPingResults } from "../../../utils/pingResultsStorage";
 import {
   clearCachesAndReload,
   requestMicrophonePermission,
@@ -33,9 +35,45 @@ const ACTION_LABEL_KEYS: Record<NonNullable<SelfCheckResult["action"]>, string> 
 export interface SettingsDiagnosticsSectionProps {
   showAll: boolean;
   settings: Settings;
+  regions: StreamRegion[];
 }
 
-export function SettingsDiagnosticsSection({ showAll, settings }: SettingsDiagnosticsSectionProps): JSX.Element {
+/**
+ * Whatever the region picker and the pre-flight already measured, without
+ * firing new probes just to fill a report.
+ */
+function collectLatencies(settings: Settings, regions: StreamRegion[]): {
+  regionName: string | null;
+  latencies: DiagnosticLatencies;
+} {
+  const pingByUrl = loadStoredRegionPingResults();
+  const nvidiaByUrl = loadStoredRegionNvidiaLatency();
+  const selectedUrl = settings.region.trim();
+
+  const fastest = fastestRegion(
+    [...nvidiaByUrl.entries()].map(([url, rttMs]) => ({ url, rttMs, host: null })),
+  );
+  const fastestRegionName = fastest
+    ? regions.find((region) => region.url === fastest.url)?.name ?? fastest.url
+    : null;
+
+  // With an explicit region, report that one; on auto, the fastest measured.
+  const reportUrl = selectedUrl || fastest?.url || "";
+
+  return {
+    regionName: selectedUrl
+      ? regions.find((region) => region.url === selectedUrl)?.name ?? null
+      : fastestRegionName,
+    latencies: {
+      browserPingMs: reportUrl ? pingByUrl?.get(reportUrl) ?? null : null,
+      serverNvidiaMs: reportUrl ? nvidiaByUrl.get(reportUrl) ?? null : null,
+      fastestRegionName,
+      fastestRegionMs: fastest?.rttMs ?? null,
+    },
+  };
+}
+
+export function SettingsDiagnosticsSection({ showAll, settings, regions }: SettingsDiagnosticsSectionProps): JSX.Element {
   const { t } = useTranslation();
   const [results, setResults] = useState<SelfCheckResult[] | null>(null);
   const [running, setRunning] = useState(false);
@@ -61,7 +99,8 @@ export function SettingsDiagnosticsSection({ showAll, settings }: SettingsDiagno
   }, [copied]);
 
   const handleCopyReport = useCallback(async (): Promise<void> => {
-    const report = buildDiagnosticReport({ settings, t });
+    const { regionName, latencies } = collectLatencies(settings, regions);
+    const report = buildDiagnosticReport({ settings, t, regionName, latencies });
     try {
       await navigator.clipboard.writeText(report);
     } catch {
@@ -81,7 +120,7 @@ export function SettingsDiagnosticsSection({ showAll, settings }: SettingsDiagno
       area.remove();
     }
     setCopied(true);
-  }, [settings, t]);
+  }, [regions, settings, t]);
 
   const handleAction = useCallback(
     async (result: SelfCheckResult): Promise<void> => {

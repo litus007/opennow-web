@@ -540,6 +540,12 @@
         "client": "Client",
         "region": "Regió",
         "regionAuto": "(automàtica)",
+        "regionUrl": "Adreça de la regió",
+        "latencies": "Latències",
+        "browserPing": "Ping del navegador a la regió",
+        "serverNvidia": "Servidor de Litsnow → NVIDIA",
+        "bestRegion": "Millor camí des del servidor",
+        "notMeasured": "(sense mesurar)",
         "errors": "Últims errors i avisos ({{count}})",
         "noErrors": "(cap)"
       },

@@ -10,7 +10,13 @@
 import type { StreamRegion } from "@shared/gfn";
 
 export const REGION_NVIDIA_LATENCY_STORAGE_KEY = "opennow.region-nvidia-latency.v1";
-const CONCURRENCY = 3;
+/**
+ * Two regions at a time: every region costs the app server four probes towards
+ * NVIDIA, so a wide fan-out would both take longer and hammer the edge.
+ */
+export const REGION_LATENCY_CONCURRENCY = 2;
+/** Never measure more than this in one run (a long region list would drag on). */
+export const REGION_LATENCY_MAX_REGIONS = 24;
 
 export interface RegionNvidiaLatency {
   url: string;
@@ -38,23 +44,25 @@ async function measureOne(region: StreamRegion): Promise<RegionNvidiaLatency> {
 
 export async function measureRegionNvidiaLatencies(
   regions: StreamRegion[],
-  options: { onResult?: (result: RegionNvidiaLatency) => void } = {},
+  options: { onResult?: (result: RegionNvidiaLatency) => void; limit?: number } = {},
 ): Promise<RegionNvidiaLatency[]> {
-  const results = new Array<RegionNvidiaLatency>(regions.length);
+  const limit = Math.max(1, Math.min(options.limit ?? REGION_LATENCY_MAX_REGIONS, REGION_LATENCY_MAX_REGIONS));
+  const targets = regions.slice(0, limit);
+  const results = new Array<RegionNvidiaLatency>(targets.length);
   let nextIndex = 0;
 
   const worker = async (): Promise<void> => {
-    while (nextIndex < regions.length) {
+    while (nextIndex < targets.length) {
       const index = nextIndex;
       nextIndex += 1;
-      const result = await measureOne(regions[index]!);
+      const result = await measureOne(targets[index]!);
       results[index] = result;
       options.onResult?.(result);
     }
   };
 
   await Promise.all(
-    Array.from({ length: Math.min(CONCURRENCY, regions.length) }, () => worker()),
+    Array.from({ length: Math.min(REGION_LATENCY_CONCURRENCY, targets.length) }, () => worker()),
   );
 
   return results;

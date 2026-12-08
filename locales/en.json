@@ -538,6 +538,12 @@
         "client": "Client",
         "region": "Region",
         "regionAuto": "(automatic)",
+        "regionUrl": "Region address",
+        "latencies": "Latencies",
+        "browserPing": "Browser ping to the region",
+        "serverNvidia": "Litsnow server → NVIDIA",
+        "bestRegion": "Best hop from the server",
+        "notMeasured": "(not measured)",
         "errors": "Latest errors and warnings ({{count}})",
         "noErrors": "(none)"
       },

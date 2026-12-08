@@ -298,7 +298,9 @@ export function SettingsPage({
                       onSaved={markSaved}
                     />
                   )}
-                  {showDiagnostics && <SettingsDiagnosticsSection showAll={showAll} settings={settings} />}
+                  {showDiagnostics && (
+                    <SettingsDiagnosticsSection showAll={showAll} settings={settings} regions={regions} />
+                  )}
                   {showAbout && (
                     <SettingsAboutSection
                       showAll={showAll}
