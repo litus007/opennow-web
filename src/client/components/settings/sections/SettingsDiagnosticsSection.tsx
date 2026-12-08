@@ -61,7 +61,7 @@ export function SettingsDiagnosticsSection({ showAll, settings }: SettingsDiagno
   }, [copied]);
 
   const handleCopyReport = useCallback(async (): Promise<void> => {
-    const report = buildDiagnosticReport({ settings });
+    const report = buildDiagnosticReport({ settings, t });
     try {
       await navigator.clipboard.writeText(report);
     } catch {
@@ -81,7 +81,7 @@ export function SettingsDiagnosticsSection({ showAll, settings }: SettingsDiagno
       area.remove();
     }
     setCopied(true);
-  }, [settings]);
+  }, [settings, t]);
 
   const handleAction = useCallback(
     async (result: SelfCheckResult): Promise<void> => {

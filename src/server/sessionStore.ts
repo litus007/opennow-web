@@ -96,14 +96,33 @@ function loadCookieSession(request: Pick<IncomingMessage, "headers">): WebAuthSe
   return snapshot ? WebAuthSession.fromSnapshot(snapshot) : new WebAuthSession();
 }
 
-function persistCookieSession(response: Response, session: WebAuthSession): void {
-  if (!session.isDirty()) return;
-  const encrypted = encryptedCookieValue(session.toSnapshot());
-  const chunks = encrypted.match(new RegExp(`.{1,${COOKIE_CHUNK_SIZE}}`, "g")) ?? [];
-  if (chunks.length > MAX_COOKIE_CHUNKS) {
-    throw new Error("Encrypted OpenNOW session exceeds the safe browser cookie limit.");
-  }
+function encryptedChunks(snapshot: WebAuthSessionSnapshot): string[] {
+  const encrypted = encryptedCookieValue(snapshot);
+  return encrypted.match(new RegExp(`.{1,${COOKIE_CHUNK_SIZE}}`, "g")) ?? [];
+}
 
+/**
+ * Progressively smaller versions of the session, tried in order. A big profile
+ * must never break the response: pending QR attempts are short-lived, stream
+ * ownership can be rebuilt from the server, but the login itself has to stay.
+ */
+function cookieCandidates(
+  snapshot: WebAuthSessionSnapshot,
+): Array<{ snapshot: WebAuthSessionSnapshot; trimmed?: string }> {
+  const candidates: Array<{ snapshot: WebAuthSessionSnapshot; trimmed?: string }> = [{ snapshot }];
+  if (snapshot.attempts.length > 0) {
+    candidates.push({ snapshot: { ...snapshot, attempts: [] }, trimmed: "pending login attempts" });
+  }
+  if (snapshot.activeSessionIds.length > 0) {
+    candidates.push({
+      snapshot: { ...snapshot, attempts: [], activeSessionIds: [] },
+      trimmed: "stream ownership",
+    });
+  }
+  return candidates;
+}
+
+function writeSessionCookies(response: Response, chunks: string[]): void {
   const options = {
     httpOnly: true,
     sameSite: "strict" as const,
@@ -117,6 +136,29 @@ function persistCookieSession(response: Response, session: WebAuthSession): void
     if (chunk) response.cookie(name, chunk, options);
     else response.clearCookie(name, options);
   }
+}
+
+function persistCookieSession(response: Response, session: WebAuthSession): void {
+  if (!session.isDirty()) return;
+  const snapshot = session.toSnapshot();
+
+  for (const candidate of cookieCandidates(snapshot)) {
+    const chunks = encryptedChunks(candidate.snapshot);
+    if (chunks.length > MAX_COOKIE_CHUNKS) continue;
+    if (candidate.trimmed) {
+      console.warn(
+        `[Session] Session cookie was too large; dropped ${candidate.trimmed} to keep the login.`,
+      );
+    }
+    writeSessionCookies(response, chunks);
+    session.markPersisted();
+    return;
+  }
+
+  // Even after trimming it does not fit: serve this request from the session in
+  // memory and keep the previous cookie rather than failing the response. The
+  // login then simply does not survive a server restart.
+  console.warn("[Session] Encrypted session exceeds the browser cookie limit; keeping the previous cookie.");
   session.markPersisted();
 }
 
@@ -150,4 +192,5 @@ export const cookieSessionInternals = {
   encrypt: encryptedCookieValue,
   decrypt: decryptCookieValue,
   load: loadCookieSession,
+  persist: persistCookieSession,
 };
