@@ -1,8 +1,10 @@
-import { RefreshCw } from "lucide-react";
+import { Check, Copy, RefreshCw } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import type { JSX } from "react";
+import type { Settings } from "@shared/gfn";
 
 import { useTranslation } from "../../../i18n";
+import { buildDiagnosticReport } from "../../../lib/diagnosticsReport";
 import {
   clearCachesAndReload,
   requestMicrophonePermission,
@@ -30,12 +32,14 @@ const ACTION_LABEL_KEYS: Record<NonNullable<SelfCheckResult["action"]>, string> 
 
 export interface SettingsDiagnosticsSectionProps {
   showAll: boolean;
+  settings: Settings;
 }
 
-export function SettingsDiagnosticsSection({ showAll }: SettingsDiagnosticsSectionProps): JSX.Element {
+export function SettingsDiagnosticsSection({ showAll, settings }: SettingsDiagnosticsSectionProps): JSX.Element {
   const { t } = useTranslation();
   const [results, setResults] = useState<SelfCheckResult[] | null>(null);
   const [running, setRunning] = useState(false);
+  const [copied, setCopied] = useState(false);
 
   const run = useCallback(async (): Promise<void> => {
     setRunning(true);
@@ -49,6 +53,35 @@ export function SettingsDiagnosticsSection({ showAll }: SettingsDiagnosticsSecti
   useEffect(() => {
     void run();
   }, [run]);
+
+  useEffect(() => {
+    if (!copied) return undefined;
+    const timer = window.setTimeout(() => setCopied(false), 2_000);
+    return () => window.clearTimeout(timer);
+  }, [copied]);
+
+  const handleCopyReport = useCallback(async (): Promise<void> => {
+    const report = buildDiagnosticReport({ settings });
+    try {
+      await navigator.clipboard.writeText(report);
+    } catch {
+      // Clipboard API can be blocked (permissions, insecure context): fall back
+      // to a temporary selection the browser still allows copying from.
+      const area = document.createElement("textarea");
+      area.value = report;
+      area.style.position = "fixed";
+      area.style.opacity = "0";
+      document.body.append(area);
+      area.select();
+      try {
+        document.execCommand("copy");
+      } catch {
+        // Nothing else to do; the user still has the rerun button.
+      }
+      area.remove();
+    }
+    setCopied(true);
+  }, [settings]);
 
   const handleAction = useCallback(
     async (result: SelfCheckResult): Promise<void> => {
@@ -82,15 +115,25 @@ export function SettingsDiagnosticsSection({ showAll }: SettingsDiagnosticsSecti
       {showAll && <div className="settings-section-context">{t("settings.sections.diagnostics")}</div>}
       <div className="settings-section-header">
         <h2>{t("settings.sections.diagnostics")}</h2>
-        <button
-          type="button"
-          className="settings-export-logs-btn"
-          onClick={() => void run()}
-          disabled={running}
-        >
-          <RefreshCw size={14} className={running ? "is-spinning" : undefined} />
-          {running ? t("settings.diagnostics.checking") : t("settings.diagnostics.rerun")}
-        </button>
+        <div className="settings-section-actions">
+          <button
+            type="button"
+            className="settings-export-logs-btn"
+            onClick={() => void handleCopyReport()}
+          >
+            {copied ? <Check size={14} /> : <Copy size={14} />}
+            {copied ? t("settings.diagnostics.copied") : t("settings.diagnostics.copyReport")}
+          </button>
+          <button
+            type="button"
+            className="settings-export-logs-btn"
+            onClick={() => void run()}
+            disabled={running}
+          >
+            <RefreshCw size={14} className={running ? "is-spinning" : undefined} />
+            {running ? t("settings.diagnostics.checking") : t("settings.diagnostics.rerun")}
+          </button>
+        </div>
       </div>
 
       <div className="diagnostics-mascot">

@@ -9,6 +9,12 @@
     "bodyNoNvidia": "El navegador fa {{app}} ms fins al servidor de Litsnow; el tram fins a NVIDIA no s'ha pogut mesurar. Ara vas a {{current}}. Si notes estrebades, baixa el bitrate o la resolució.",
     "open": "Ajusta l'emissió"
   },
+  "queueResume": {
+    "title": "Tens «{{title}}» esperant a la cua",
+    "body": "La sessió era a la posició {{position}} abans de recarregar. La pots reprendre sense tornar a començar.",
+    "bodyNoPosition": "La sessió encara era activa abans de recarregar. La pots reprendre sense tornar a començar.",
+    "resume": "Reprèn"
+  },
   "sessionVerdict": {
     "kicker": "Com ha anat la sessió",
     "duration": "Durada",
@@ -512,6 +518,10 @@
     "diagnostics": {
       "checking": "S'està comprovant…",
       "rerun": "Torna a comprovar",
+
+      "copyReport": "Copia l'informe",
+
+      "copied": "Copiat!",
       "allGood": "Tot a punt, no he trobat res estrany.",
       "issuesOne": "Hi ha 1 cosa a revisar. Et dic què pots fer.",
       "issuesMany": "Hi ha {{count}} coses a revisar. Et dic què pots fer.",

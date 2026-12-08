@@ -10298,6 +10298,18 @@ button.game-card-store-chip.owned.active:hover {
   line-height: 1.5;
 }
 
+.settings-section-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-left: auto;
+}
+
+/* A queued session survived a reload; the hint reuses .preflight-warning */
+.queue-resume-prompt {
+  border-color: color-mix(in srgb, var(--accent) 45%, transparent);
+}
+
 .sload-retry {
   display: inline-flex;
   align-items: center;

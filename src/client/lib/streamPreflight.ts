@@ -117,6 +117,17 @@ interface ProfileLimit {
   minMbps: number;
 }
 
+/**
+ * Total path latency (browser → us + us → NVIDIA) above which the launch hint
+ * is worth showing at all. It is a plain latency threshold: the hint does not
+ * judge the settings, it only says how slow the path is.
+ */
+export const LAUNCH_WARNING_PATH_RTT_MS = 90;
+
+export function shouldWarnAboutLatency(pathRttMs: number | null, dismissed: boolean): boolean {
+  return !dismissed && pathRttMs !== null && Number.isFinite(pathRttMs) && pathRttMs >= LAUNCH_WARNING_PATH_RTT_MS;
+}
+
 const PROFILE_LIMITS: ProfileLimit[] = [
   { id: "high", maxRttMs: 45, minMbps: 40 },
   { id: "balanced", maxRttMs: 80, minMbps: 15 },

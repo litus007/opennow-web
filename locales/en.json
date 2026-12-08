@@ -9,6 +9,12 @@
     "bodyNoNvidia": "Your browser takes {{app}} ms to reach the Litsnow server; the hop to NVIDIA could not be measured. You are on {{current}}. If it stutters, lower the bitrate or the resolution.",
     "open": "Adjust streaming"
   },
+  "queueResume": {
+    "title": "“{{title}}” is still waiting in the queue",
+    "body": "The session was at position {{position}} before the reload. You can pick it up without starting over.",
+    "bodyNoPosition": "The session was still active before the reload. You can pick it up without starting over.",
+    "resume": "Resume"
+  },
   "sessionVerdict": {
     "kicker": "How the session went",
     "duration": "Duration",
@@ -512,6 +518,8 @@
     "diagnostics": {
       "checking": "Checking…",
       "rerun": "Run again",
+      "copyReport": "Copy report",
+      "copied": "Copied!",
       "allGood": "All good, nothing looks off.",
       "issuesOne": "1 thing to look at. Here is what you can do.",
       "issuesMany": "{{count}} things to look at. Here is what you can do.",

@@ -107,10 +107,17 @@ import {
   type SessionSuggestion,
   type SessionVerdict,
 } from "./lib/sessionVerdict";
-import { formatResolution } from "./lib/streamPreflight";
+import { formatResolution, shouldWarnAboutLatency } from "./lib/streamPreflight";
+import {
+  clearPendingQueueSession,
+  loadPendingQueueSession,
+  savePendingQueueSession,
+  type PendingQueueSession,
+} from "./lib/pendingQueueSession";
 import { useLaunchPreflight } from "./hooks/useLaunchPreflight";
 import { SessionVerdictCard } from "./components/SessionVerdictCard";
 import { PreflightWarning } from "./components/PreflightWarning";
+import { QueuedSessionPrompt } from "./components/QueuedSessionPrompt";
 import { applyAccentColor, applyTheme, applyTranslucentUI } from "./lib/uiCustomization";
 import { useTranslation } from "./i18n";
 import { isRetryableRequestError } from "./api";
@@ -149,8 +156,6 @@ function isNvidiaProvider(provider: LoginProvider | null | undefined): boolean {
 
 const SESSION_READY_POLL_INTERVAL_MS = 2000;
 const SESSION_AD_POLL_INTERVAL_MS = 30000;
-/** Total path latency (browser → us + us → NVIDIA) above which we warn before launching. */
-const LAUNCH_WARNING_PATH_RTT_MS = 90;
 /**
  * A queue/setup poll can fail on a blip (our upstream timing out, a dropped
  * tunnel). Keep the session and retry instead of failing the whole launch;
@@ -324,6 +329,8 @@ export function App(): JSX.Element {
   const [pollRetry, setPollRetry] = useState<{ attempt: number; max: number } | null>(null);
   /** Session that was still queued when a launch failed, offered as a resume. */
   const [resumableFailedSession, setResumableFailedSession] = useState<{ session: SessionInfo; game: GameInfo } | null>(null);
+  /** A session left waiting in the queue by a previous page load. */
+  const [pendingQueue, setPendingQueue] = useState<PendingQueueSession | null>(() => loadPendingQueueSession());
   const [settingsFocusSection, setSettingsFocusSection] = useState<SettingsSectionId | undefined>();
   const [pendingDirectLaunchRequest, setPendingDirectLaunchRequest] = useState<DirectLaunchRequest | null>(null);
   // Argument-driven launches always use the console (big picture) experience for this run,
@@ -616,9 +623,11 @@ export function App(): JSX.Element {
   );
   const showLaunchWarning =
     selectedGameId !== ""
-    && launchPreflight.pathRttMs !== null
-    && launchPreflight.pathRttMs >= LAUNCH_WARNING_PATH_RTT_MS
-    && dismissedLaunchWarnings[selectedGameId] === undefined;
+    && pendingQueue === null
+    && shouldWarnAboutLatency(
+      launchPreflight.pathRttMs,
+      dismissedLaunchWarnings[selectedGameId] !== undefined,
+    );
 
   catalogOpsRef.current = {
     hydrateCatalogSnapshot,
@@ -685,6 +694,12 @@ export function App(): JSX.Element {
     keepLaunchError?: boolean;
     keepStreamingContext?: boolean;
   }): void => {
+    if (!options?.keepLaunchError && !options?.keepStreamingContext) {
+      // A full reset means the launch is over, not paused; a failure keeps its
+      // flags so the queue slot survives a reload.
+      clearPendingQueueSession();
+      setPendingQueue(null);
+    }
     if (stableRecoveryResetTimerRef.current !== null) {
       window.clearTimeout(stableRecoveryResetTimerRef.current);
       stableRecoveryResetTimerRef.current = null;
@@ -2841,6 +2856,13 @@ export function App(): JSX.Element {
       });
 
       resumeCandidate = newSession;
+      // Survives a reload: the same session can be picked up again instead of
+      // starting a new one and queueing from scratch.
+      setPendingQueue(savePendingQueueSession({
+        session: newSession,
+        gameId: launchGameContext.id,
+        gameTitle: launchGameContext.title,
+      }));
       const finalSession = await pollSessionUntilReady({
         session: newSession,
         token: token || undefined,
@@ -2850,6 +2872,11 @@ export function App(): JSX.Element {
         isAborted: () => launchAbortRef.current,
         onSessionUpdate: (session) => {
           resumeCandidate = session;
+          setPendingQueue(savePendingQueueSession({
+            session,
+            gameId: launchGameContext.id,
+            gameTitle: launchGameContext.title,
+          }));
         },
       });
 
@@ -2857,6 +2884,8 @@ export function App(): JSX.Element {
       if (!finalSession) return;
 
       resumeCandidate = finalSession;
+      clearPendingQueueSession();
+      setPendingQueue(null);
       setQueuePosition(undefined);
       updateLoadingStep("connecting");
 
@@ -2924,9 +2953,10 @@ export function App(): JSX.Element {
     warmNativeStreamerForLaunch,
   ]);
 
-  /** Picks the same session back up after a launch failed while it was queued. */
-  const handleResumeQueuedSession = useCallback(async (): Promise<void> => {
-    const candidate = resumableFailedSession;
+  /** Picks a queued session back up: after a failed launch, or after a reload. */
+  const resumeQueuedSession = useCallback(async (
+    candidate: { session: SessionInfo; game: GameInfo | null } | null,
+  ): Promise<void> => {
     if (!candidate) return;
     if (launchInFlightRef.current || streamStatus !== "idle") return;
 
@@ -2941,6 +2971,8 @@ export function App(): JSX.Element {
 
     setLaunchError(null);
     setResumableFailedSession(null);
+    clearPendingQueueSession();
+    setPendingQueue(null);
     setStreamingGame(candidate.game);
     setSessionStartedAtMs(null);
     setRemoteStreamWarning(null);
@@ -2986,10 +3018,13 @@ export function App(): JSX.Element {
     resetLaunchRuntime,
     resetSignalingRecoveryState,
     resetStatsOverlayToPreference,
-    resumableFailedSession,
     streamStatus,
     t,
   ]);
+
+  const handleResumeFailedQueuedSession = useCallback((): void => {
+    void resumeQueuedSession(resumableFailedSession);
+  }, [resumeQueuedSession, resumableFailedSession]);
 
   useEffect(() => {
     const request = pendingDirectLaunchRequest;
@@ -3501,6 +3536,8 @@ export function App(): JSX.Element {
 
   const handleDismissLaunchError = useCallback(async () => {
     setResumableFailedSession(null);
+    clearPendingQueueSession();
+    setPendingQueue(null);
     markExplicitSignalingShutdown();
     await disconnectSignalingControlled();
     clientRef.current?.dispose();
@@ -3511,7 +3548,7 @@ export function App(): JSX.Element {
 
   const handleLaunchErrorAction = useCallback((): void => {
     if (launchError?.action === "resume-session") {
-      void handleResumeQueuedSession();
+      handleResumeFailedQueuedSession();
       return;
     }
     if (launchError?.action !== "persistent-storage-settings") return;
@@ -3526,7 +3563,7 @@ export function App(): JSX.Element {
         setCurrentPage("settings");
       }
     })();
-  }, [currentPage, handleDismissLaunchError, handleResumeQueuedSession, launchError?.action]);
+  }, [currentPage, handleDismissLaunchError, handleResumeFailedQueuedSession, launchError?.action]);
 
   const releasePointerLockIfNeeded = useCallback(async () => {
     if (document.pointerLockElement) {
@@ -4144,6 +4181,22 @@ export function App(): JSX.Element {
           initialQueueData={queueModalData}
           onConfirm={handleQueueModalConfirm}
           onCancel={handleQueueModalCancel}
+        />
+      )}
+      {pendingQueue && !launchError && streamStatus === "idle" && !isInitializing && (
+        <QueuedSessionPrompt
+          gameTitle={pendingQueue.gameTitle || t("app.labels.game")}
+          queuePosition={pendingQueue.session.queuePosition}
+          onResume={() => {
+            const game = pendingQueue.gameId
+              ? allKnownGames.find((entry) => entry.id === pendingQueue.gameId) ?? null
+              : null;
+            void resumeQueuedSession({ session: pendingQueue.session, game });
+          }}
+          onDismiss={() => {
+            clearPendingQueueSession();
+            setPendingQueue(null);
+          }}
         />
       )}
       {showLaunchWarning && launchPreflight.pathRttMs !== null && (
