@@ -6,7 +6,7 @@
  * cached from /api. The only cached asset is the waiting page shown while the
  * server boots, so a cold Render instance never looks like a blank tab.
  */
-const CACHE = "litsnow-shell-v5";
+const CACHE = "litsnow-shell-v6";
 const WAITING_PAGE = "/offline.html";
 const PRECACHE = [WAITING_PAGE, "/offline.js", "/litsnow-mark-192.png", "/manifest.webmanifest"];
 const NAVIGATION_TIMEOUT_MS = 5000;

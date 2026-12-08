@@ -31,7 +31,60 @@
         transition: opacity 260ms ease;
       }
       #boot-splash.is-hidden { opacity: 0; pointer-events: none; }
-      .boot-mark { position: relative; width: 96px; height: 96px; }
+      .aurora {
+        position: absolute;
+        inset: 0;
+        overflow: hidden;
+        pointer-events: none;
+      }
+      .aurora i {
+        position: absolute;
+        display: block;
+        border-radius: 50%;
+        filter: blur(70px);
+        opacity: 0.72;
+        mix-blend-mode: screen;
+        will-change: transform;
+      }
+      .aurora i:nth-child(1) {
+        width: 46vmax;
+        height: 46vmax;
+        top: -14vmax;
+        left: -10vmax;
+        background: radial-gradient(circle, rgba(124, 245, 196, 0.5), transparent 62%);
+        animation: boot-drift-a 24s ease-in-out infinite;
+      }
+      .aurora i:nth-child(2) {
+        width: 40vmax;
+        height: 40vmax;
+        bottom: -16vmax;
+        right: -8vmax;
+        background: radial-gradient(circle, rgba(96, 165, 250, 0.42), transparent 62%);
+        animation: boot-drift-b 31s ease-in-out infinite;
+      }
+      .aurora i:nth-child(3) {
+        width: 34vmax;
+        height: 34vmax;
+        top: 34%;
+        left: 46%;
+        background: radial-gradient(circle, rgba(163, 230, 53, 0.32), transparent 62%);
+        animation: boot-drift-c 27s ease-in-out infinite;
+      }
+      .boot-mark {
+        position: relative;
+        z-index: 1;
+        width: 96px;
+        height: 96px;
+      }
+      .boot-mark::before {
+        content: "";
+        position: absolute;
+        inset: -45%;
+        border-radius: 50%;
+        background: radial-gradient(circle, rgba(124, 245, 196, 0.38), transparent 60%);
+        filter: blur(16px);
+        animation: boot-halo 3.4s ease-in-out infinite;
+      }
       .boot-mark img {
         display: block;
         width: 100%;
@@ -49,6 +102,7 @@
       }
       .boot-messages {
         position: relative;
+        z-index: 1;
         height: 1.5em;
         width: 100%;
         max-width: 340px;
@@ -73,6 +127,22 @@
         50% { transform: scale(1.08); filter: drop-shadow(0 8px 24px rgba(124, 245, 196, 0.35)); }
       }
       @keyframes boot-spin { to { transform: rotate(360deg); } }
+      @keyframes boot-halo {
+        0%, 100% { opacity: 0.5; transform: scale(0.9); }
+        50% { opacity: 1; transform: scale(1.12); }
+      }
+      @keyframes boot-drift-a {
+        0%, 100% { transform: translate3d(0, 0, 0) scale(1); }
+        50% { transform: translate3d(6vmax, 5vmax, 0) scale(1.15); }
+      }
+      @keyframes boot-drift-b {
+        0%, 100% { transform: translate3d(0, 0, 0) scale(1.05); }
+        50% { transform: translate3d(-7vmax, -4vmax, 0) scale(0.95); }
+      }
+      @keyframes boot-drift-c {
+        0%, 100% { transform: translate3d(-3vmax, 2vmax, 0) scale(0.95); }
+        50% { transform: translate3d(4vmax, -5vmax, 0) scale(1.12); }
+      }
       @keyframes boot-message {
         0% { opacity: 0; }
         2% { opacity: 1; }
@@ -81,6 +151,7 @@
       }
       @media (prefers-reduced-motion: reduce) {
         .boot-mark img, .boot-mark::after { animation-duration: 7s; }
+        .aurora i, .boot-mark::before { animation: none; }
         .boot-messages span { animation: none; }
         .boot-messages span:first-child { opacity: 1; }
       }
@@ -88,6 +159,7 @@
   </head>
   <body>
     <div id="boot-splash" aria-hidden="true">
+      <div class="aurora"><i></i><i></i><i></i></div>
       <div class="boot-mark"><img src="/litsnow-mark-192.png" alt="" /></div>
       <div class="boot-messages">
         <span>Escalfant motors…</span>
