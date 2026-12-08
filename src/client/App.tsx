@@ -3008,7 +3008,19 @@ export function App(): JSX.Element {
 
       setQueuePosition(undefined);
       updateLoadingStep("connecting");
-      await window.openNow.connectSignaling(buildSignalingConnectRequest(ready));
+      // Picking up a session from the queue is a new client instance: NVIDIA only
+      // sends its SDP offer once the session is claimed, so just connecting the
+      // signalling socket leaves the stream waiting for a first frame forever.
+      await claimAndConnectSession({
+        sessionId: ready.sessionId,
+        appId: Number.parseInt(ready.appId ?? "", 10) || 0,
+        appLaunchMode: ready.appLaunchMode,
+        enablePersistingInGameSettings: ready.enablePersistingInGameSettings,
+        status: ready.status,
+        streamingBaseUrl: ready.streamingBaseUrl,
+        serverIp: ready.serverIp,
+        signalingUrl: ready.signalingUrl,
+      });
     } catch (error) {
       if (launchAbortRef.current) return;
       console.error("Resuming the queued session failed:", error);
@@ -3025,6 +3037,7 @@ export function App(): JSX.Element {
     activeSessionProxyUrl,
     authSession,
     buildSignalingConnectRequest,
+    claimAndConnectSession,
     disconnectSignalingControlled,
     effectiveStreamingBaseUrl,
     pollSessionUntilReady,
