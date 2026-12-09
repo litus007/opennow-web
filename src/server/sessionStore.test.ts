@@ -577,7 +577,7 @@ describe("supabase-backed sessions", () => {
       "permission denied for table litsnow_sessions — run the GRANT in RENDER.md",
     );
     expect(sessionInternals.summarizeStoreError("fetch failed: getaddrinfo ENOTFOUND dead.invalid")).toBe(
-      "cannot reach the project at dead.invalid (host not found)",
+      "cannot reach the project at dead.invalid",
     );
     expect(sessionInternals.summarizeStoreError("The operation was aborted due to timeout")).toBe(
       "the store did not answer in time",

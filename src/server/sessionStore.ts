@@ -89,32 +89,24 @@ export function summarizeStoreError(message: string): string {
   const lower = text.toLowerCase();
   // PostgREST answers with JSON, and its `message` is the real cause.
   const cause = /"message":\s*"((?:[^"\\]|\\.)*)"/.exec(text)?.[1] ?? null;
-  const status = /\banswered (\d{3})\b/.exec(text)?.[1];
+  const refused = /\banswered (401|403)\b/.exec(text)?.[1];
 
-  const summary = (() => {
-    if (lower.includes("permission denied")) {
-      const reason = /(permission denied for (?:table|relation) [^\s",)]+)/i.exec(text)?.[1];
-      return `${reason ?? "permission denied"} — run the GRANT in RENDER.md`;
-    }
-    if (lower.includes("does not exist")) {
-      const table = /(?:relation|table) "?([\w."]+?)"? does not exist/i.exec(text)?.[1];
-      return `${table ? `table ${table} does not exist` : "the table does not exist"} — create it with the SQL in RENDER.md`;
-    }
-    if (lower.includes("enotfound") || lower.includes("getaddrinfo") || lower.includes("econnrefused")) {
-      const host = /\b(?:ENOTFOUND|ECONNREFUSED)\s+(\S+)/i.exec(text)?.[1];
-      const why = lower.includes("econnrefused") ? "connection refused" : "host not found";
-      return `cannot reach the project${host ? ` at ${host}` : ""} (${why})`;
-    }
-    if (lower.includes("timeout") || lower.includes("timed out") || lower.includes("aborted")) {
-      return "the store did not answer in time";
-    }
-    if (status) {
-      if (cause) return `${cause} (HTTP ${status})`;
-      if (status === "401" || status === "403") return `the store refused the key (HTTP ${status})`;
-      return `the store answered HTTP ${status}`;
-    }
-    return cause ?? text;
-  })();
+  let summary: string;
+  if (lower.includes("permission denied")) {
+    const reason = /(permission denied for (?:table|relation) [^\s",)]+)/i.exec(text)?.[1];
+    summary = `${reason ?? "permission denied"} — run the GRANT in RENDER.md`;
+  } else if (lower.includes("does not exist")) {
+    summary = `${cause ?? "the table does not exist"} — create it with the SQL in RENDER.md`;
+  } else if (/\b(?:enotfound|econnrefused)\b/i.test(text)) {
+    const host = /\b(?:ENOTFOUND|ECONNREFUSED)\s+(\S+)/i.exec(text)?.[1];
+    summary = `cannot reach the project${host ? ` at ${host}` : ""}`;
+  } else if (lower.includes("timeout") || lower.includes("timed out")) {
+    summary = "the store did not answer in time";
+  } else if (!cause && refused) {
+    summary = `the store refused the key (HTTP ${refused})`;
+  } else {
+    summary = cause ?? text;
+  }
 
   return summary.length <= ERROR_SUMMARY_LIMIT
     ? summary
@@ -126,12 +118,13 @@ export function summarizeStoreError(message: string): string {
  * on the network. A failing check is retried in the background, at most once a
  * minute, so a fixed key shows up without a redeploy.
  */
+const SELF_CHECK_RETRY_MS = 60_000;
+
 function createSelfCheck(
   kind: SessionStoreStatus["store"],
   location: string,
   check: () => Promise<{ ok: boolean; error?: string }>,
-  retryMs = 60_000,
-): { start(): void; status(durable: boolean): SessionStoreStatus } {
+): { start(): void; status(): SessionStoreStatus } {
   let result: { ok: boolean; error?: string; checkedAt: number } | null = null;
   let running = false;
 
@@ -152,12 +145,14 @@ function createSelfCheck(
     start(): void {
       void run();
     },
-    status(durable) {
-      if (result === null || (!result.ok && Date.now() - result.checkedAt > retryMs)) void run();
+    status() {
+      if (result === null || (!result.ok && Date.now() - result.checkedAt > SELF_CHECK_RETRY_MS)) {
+        void run();
+      }
       return {
         store: kind,
         location,
-        durable,
+        durable: true,
         ok: result?.ok ?? false,
         checkedAt: new Date(result?.checkedAt ?? Date.now()).toISOString(),
         ...(result?.ok
@@ -362,7 +357,7 @@ interface RemoteBackend {
  */
 function createRemoteSessionPersistence(
   backend: RemoteBackend,
-  selfCheck: { status(durable: boolean): SessionStoreStatus },
+  selfCheck: { status(): SessionStoreStatus },
 ): SessionPersistence {
   const CACHE_LIMIT = 500;
   const cache = new Map<string, StoredSession>();
@@ -382,7 +377,7 @@ function createRemoteSessionPersistence(
     location: backend.location,
     durable: true,
     kind: backend.kind,
-    status: () => selfCheck.status(true),
+    status: () => selfCheck.status(),
     async read(id) {
       // A write from the request that just finished must not lose to this read.
       const inFlight = pending.get(id);
