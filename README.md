@@ -49,7 +49,7 @@ Important deployment notes:
 
 - Point the session store somewhere durable: `SUPABASE_URL` + `SUPABASE_SERVICE_ROLE_KEY` (see `RENDER.md` for the table), or `LITSNOW_REDIS_REST_URL` + `LITSNOW_REDIS_REST_TOKEN`, or a writable `LITSNOW_SESSION_DIR` on a persistent volume. On an ephemeral filesystem every deploy or cold start forgets all sign-ins; the server says so at boot.
 - Use the same strong `SESSION_SECRET` on every server instance; it signs the session id. Rotating it signs everyone out immediately. Keep it in your deployment secret manager, never in source control.
-- Set `OPENNOW_ORIGIN` to the exact public origin so signaling WebSocket origin checks are strict.
+- Set `OPENNOW_ORIGIN` to the exact public origin so signaling WebSocket origin checks are strict. The server also uses it to touch its own `/api/health` every 10 minutes, so a host that stops an idle service (Render's free plan, 15 minutes) never has to boot for the next visitor. `LITSNOW_KEEPALIVE=off` turns that off; `RENDER.md` explains the limits and the external monitor that can wake a stopped instance.
 - Do not deploy the Vite development server publicly.
 
 ## Checks

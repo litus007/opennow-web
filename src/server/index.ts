@@ -6,6 +6,7 @@ import express from "express";
 import { registerApi } from "./api";
 import { errorPayload, httpStatusForError } from "./errorHandler";
 import { attachSignalingBridge } from "./signalingBridge";
+import { keepAliveFromEnv, startKeepAlive } from "./keepAlive";
 import { cacheManager } from "./services/cacheManager";
 import { cookieSessionMiddleware } from "./sessionStore";
 
@@ -71,4 +72,7 @@ app.use((error: unknown, _request: express.Request, response: express.Response, 
 await cacheManager.initialize();
 server.listen(port, () => {
   console.log(`Litsnow Web is running at http://localhost:${port}`);
+  // On a host that stops an idle service, keep it awake while this process runs.
+  const keepAlive = keepAliveFromEnv();
+  if (keepAlive) startKeepAlive(keepAlive);
 });

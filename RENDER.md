@@ -128,8 +128,10 @@ Ordre de selecció: Redis → Supabase → directori local.
    desplegaments; no l'has de tocar (si la canvies, tothom queda desconnectat).
 
 El pla free s'adorm al cap de 15 minuts sense visites i la primera petició
-després triga uns 30-60 segons a respondre. Amb les sessions a Supabase,
-adormir-se o redesplegar ja no tanca la sessió de ningú.
+després triga uns 30-60 segons a respondre. El servidor ho evita sol: mentre
+el procés viu, toca el seu propi `/api/health` cada 10 minuts (secció 6). Amb
+les sessions a Supabase, adormir-se o redesplegar ja no tanca la sessió de
+ningú.
 
 ## 4. Variables
 
@@ -141,6 +143,8 @@ adormir-se o redesplegar ja no tanca la sessió de ningú.
 | `SUPABASE_SERVICE_ROLE_KEY` | clau de servei (o `SUPABASE_SECRET_KEY`) del projecte |
 | `OPENNOW_ORIGIN` | opcional: si no hi és, s'usa `RENDER_EXTERNAL_URL` |
 | `OPENNOW_DATA_DIR` | `/tmp/opennow-data` (memòria cau de catàleg i miniatures) |
+| `LITSNOW_KEEPALIVE` | opcional: `off` atura el toc automàtic de la secció 6 |
+| `LITSNOW_KEEPALIVE_INTERVAL_MS` | opcional: cada quant toca el lloc (per defecte `600000`) |
 
 Si canvia el nom del servei o hi poses domini propi, defineix `OPENNOW_ORIGIN`
 amb l'origen públic exacte (`https://...`, sense barra final): la comprovació
@@ -180,9 +184,41 @@ per minut.
 
 Obre `https://<servei>.onrender.com`, inicia sessió amb el QR i mira que el
 WebSocket de `/api/signaling` no es tanqui amb codi 4401 (sessió absent). Fes un
-desplegament o espera que el servei s'adormi: en tornar, la sessió s'ha de
-mantenir. Rotar `SESSION_SECRET` desconnecta tothom a l'instant.
+desplegament: en tornar, la sessió s'ha de mantenir. Rotar `SESSION_SECRET`
+desconnecta tothom a l'instant.
 
 Per veure-ho des de Supabase, a **Table Editor** → `litsnow_sessions` hi ha
 d'haver una fila per navegador connectat, amb el `snapshot` i la data de
 caducitat.
+
+## 6. Que no s'adormi
+
+El pla free de Render atura el servei al cap de 15 minuts sense trànsit. La
+primera visita després espera l'arrencada sencera (uns 30-60 segons) i sembla
+que el web no va.
+
+El servidor ho evita mentre el procés és viu: en arrencar, i cada 10 minuts
+després, demana el seu propi `https://<servei>.onrender.com/api/health`. Això
+compta com a trànsit, així que el comptador d'inactivitat no arriba mai als 15
+minuts. Al log de Render hi surt:
+
+```
+[KeepAlive] Touching https://<servei>.onrender.com/api/health every 10 min so the free instance never idles out.
+[KeepAlive] https://<servei>.onrender.com/api/health answered; the instance stays awake.
+```
+
+L'origen surt d'`OPENNOW_ORIGIN` i, si no hi és, de `RENDER_EXTERNAL_URL`, que
+Render ja defineix sol. No cal configurar res. Es pot aturar amb
+`LITSNOW_KEEPALIVE=off` i canviar el ritme amb `LITSNOW_KEEPALIVE_INTERVAL_MS`
+(mínim 30000; no el posis per sobre de `900000`, o el servei s'adorm igual).
+
+Tres límits, perquè ho sàpigues:
+
+- Només funciona mentre el procés és viu. Si el servei ja s'ha aturat, res de
+dins no el pot despertar.
+- Manté la instància encesa tot el mes: unes 730 hores de les 750 que dona el
+  pla free. Amb un sol servei hi cap; no posis dos serveis amb aquest toc.
+- Si vols una xarxa de seguretat i avisos, afegeix un monitor extern gratuït
+  (UptimeRobot, cron-job.org) que demani
+  `https://<servei>.onrender.com/api/health` cada 10 minuts i t'avisi si falla.
+  Un monitor extern sí que pot despertar un servei que ja s'ha aturat.
