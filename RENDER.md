@@ -72,6 +72,24 @@ Al log d'arrencada hi ha d'aparèixer:
 Si la taula no existeix o la clau és dolenta, la tercera línia és un avís amb
 l'error exacte de Supabase en lloc de fer veure que tot va bé.
 
+### Si surt `permission denied for table litsnow_sessions`
+
+Vol dir que la clau que hi ha a `SUPABASE_SERVICE_ROLE_KEY` és la **pública**
+(`anon`), no la de servei. Supabase respon `401` amb el codi `42501` i un
+`hint` que parla de fer `GRANT … TO anon`: no el segueixis, la clau correcta és
+una altra.
+
+1. Supabase → **Settings → API keys**.
+2. Copia la clau **secret** (`sb_secret_…`) o, si el projecte encara fa servir
+   les claus antigues, la de **`service_role`** (un JWT llarg). Mai la
+   `anon` ni la `sb_publishable_…`.
+3. Render → `litsnow-web` → **Environment** → canvia el valor de
+   `SUPABASE_SERVICE_ROLE_KEY` → desa i deixa que redesplegui.
+
+Amb la clau pública el servidor no arrenca el magatzem de Supabase: ho avisa
+al log (`The Supabase key in the environment is the public "anon" key…`) i
+escriu les sessions al disc mentre no la canviis.
+
 ### Alternatives
 
 - **Redis REST** (Upstash i compatibles): `LITSNOW_REDIS_REST_URL` +

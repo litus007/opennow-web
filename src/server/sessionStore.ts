@@ -361,6 +361,32 @@ export interface SupabaseSessionOptions {
 
 const SUPABASE_DEFAULT_TABLE = "litsnow_sessions";
 
+function decodeBase64Url(value: string): string {
+  const normalized = value.replace(/-/g, "+").replace(/_/g, "/");
+  return Buffer.from(
+    normalized.padEnd(Math.ceil(normalized.length / 4) * 4, "="),
+    "base64",
+  ).toString("utf8");
+}
+
+/**
+ * Which Postgres role a Supabase key acts as: `anon` for a public key,
+ * `service_role` for a secret one, null when the key says nothing (a test
+ * value, for instance).
+ */
+function supabaseKeyRole(key: string): string | null {
+  if (key.startsWith("sb_publishable_")) return "anon";
+  if (key.startsWith("sb_secret_")) return "service_role";
+  const parts = key.split(".");
+  if (parts.length !== 3) return null;
+  try {
+    const payload = JSON.parse(decodeBase64Url(parts[1])) as { role?: unknown };
+    return typeof payload.role === "string" ? payload.role : null;
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Sessions in a Supabase project, through its PostgREST endpoint. One row per
  * session with the tokens as `jsonb`, so the state survives deploys and can be
@@ -386,7 +412,13 @@ export function createSupabaseSessionPersistence(options: SupabaseSessionOptions
     const body = await response.text();
     if (!response.ok) {
       const detail = body.replace(/\s+/g, " ").trim().slice(0, 200);
-      throw new Error(`Supabase answered ${response.status}${detail ? ` (${detail})` : ""}`);
+      // 401/403 here means the key acts as `anon` (or the table is locked):
+      // say which key to use instead of only reporting the status.
+      const hint =
+        response.status === 401 || response.status === 403
+          ? " The key acts as a public (anon) role: set SUPABASE_SERVICE_ROLE_KEY to the secret or service_role key of the project."
+          : "";
+      throw new Error(`Supabase answered ${response.status}${detail ? ` (${detail})` : ""}.${hint}`);
     }
     return body ? JSON.parse(body) : null;
   };
@@ -481,11 +513,20 @@ export function sessionPersistenceFromEnv(): SessionPersistence {
     "LITSNOW_SUPABASE_KEY",
   );
   if (supabaseUrl && supabaseKey) {
-    return createSupabaseSessionPersistence({
-      url: supabaseUrl,
-      key: supabaseKey,
-      table: firstEnv("LITSNOW_SUPABASE_TABLE") || SUPABASE_DEFAULT_TABLE,
-    });
+    const role = supabaseKeyRole(supabaseKey);
+    if (role === "anon" || role === "authenticated" || role === "publishable") {
+      // The public key cannot touch the table (RLS is on, by design). Ask for
+      // the secret one and keep working on disk meanwhile.
+      console.warn(
+        `[Session] The Supabase key in the environment is the public "${role}" key, so it cannot read or write the sessions table. Set SUPABASE_SERVICE_ROLE_KEY to the secret key (sb_secret_… or the service_role JWT) from Supabase → Settings → API keys. Sessions stay in ${sessionDirectory()} until you do.`,
+      );
+    } else {
+      return createSupabaseSessionPersistence({
+        url: supabaseUrl,
+        key: supabaseKey,
+        table: firstEnv("LITSNOW_SUPABASE_TABLE") || SUPABASE_DEFAULT_TABLE,
+      });
+    }
   }
   if (supabaseUrl || supabaseKey) {
     console.warn(

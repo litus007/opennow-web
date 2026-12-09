@@ -363,7 +363,7 @@ describe("redis-backed sessions", () => {
 });
 
 /** Minimal PostgREST stand-in for the one table the session store uses. */
-function fakeSupabase(options: { missingTable?: boolean } = {}): {
+function fakeSupabase(options: { missingTable?: boolean; denied?: boolean } = {}): {
   rows: Map<string, { id: string; snapshot: unknown; expires_at: string }>;
   requests: Array<{ method: string; path: string; apikey?: string }>;
 } {
@@ -379,6 +379,18 @@ function fakeSupabase(options: { missingTable?: boolean } = {}): {
         status: 404,
         headers: { "Content-Type": "application/json" },
       });
+    }
+    if (options.denied) {
+      // What Supabase really answers when the request carries the anon key.
+      return new Response(
+        JSON.stringify({
+          code: "42501",
+          details: null,
+          hint: "Grant the required privileges to the current role with: GRANT SELECT ON public.litsnow_sessions TO anon;",
+          message: "permission denied for table litsnow_sessions",
+        }),
+        { status: 401, headers: { "Content-Type": "application/json" } },
+      );
     }
     if (method === "POST") {
       for (const row of JSON.parse(String(init.body)) as Array<{
@@ -475,6 +487,42 @@ describe("supabase-backed sessions", () => {
     await expect(store.read(mintSessionId())).rejects.toThrow(/Supabase answered 404/);
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(warn.mock.calls.some((call) => String(call[0]).includes("is not usable yet"))).toBe(true);
+  });
+
+  it("says which key is wrong when the table rejects the request", async () => {
+    fakeSupabase({ denied: true });
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const store = sessionInternals.createSupabaseSessionPersistence({
+      url: "https://proj.supabase.co",
+      key: "sb_publishable_public",
+    });
+
+    await expect(store.read(mintSessionId())).rejects.toThrow(/public \(anon\) role/);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(warn.mock.calls.some((call) => String(call[0]).includes("is not usable yet"))).toBe(true);
+  });
+
+  it("refuses a public key and keeps the sessions on disk instead", () => {
+    const previous = { ...process.env };
+    try {
+      delete process.env.LITSNOW_REDIS_REST_URL;
+      delete process.env.LITSNOW_REDIS_REST_TOKEN;
+      delete process.env.UPSTASH_REDIS_REST_URL;
+      delete process.env.UPSTASH_REDIS_REST_TOKEN;
+      process.env.LITSNOW_SESSION_DIR = join(tmpdir(), "litsnow-anon-key-test");
+      process.env.SUPABASE_URL = "https://proj.supabase.co";
+      const payload = Buffer.from(JSON.stringify({ role: "anon" })).toString("base64url");
+      process.env.SUPABASE_SERVICE_ROLE_KEY = `eyJhbGciOiJIUzI1NiJ9.${payload}.signature`;
+      const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+
+      const store = sessionInternals.sessionPersistenceFromEnv();
+      expect(store.location.startsWith("supabase")).toBe(false);
+      expect(
+        warn.mock.calls.some((call) => String(call[0]).includes('public "anon" key')),
+      ).toBe(true);
+    } finally {
+      process.env = previous;
+    }
   });
 
   it("is chosen from the environment when its two variables are present", () => {
