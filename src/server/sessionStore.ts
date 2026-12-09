@@ -189,13 +189,14 @@ export function createMemorySessionPersistence(location = "memory"): SessionPers
     durable: false,
     kind: "memory",
     status() {
+      // The store works; it only cannot outlive this process, which `durable`
+      // already says. Do not report that as an error.
       return {
         store: "memory",
         location,
         durable: false,
         ok: true,
         checkedAt: new Date().toISOString(),
-        error: "this store lives in memory only",
       };
     },
     async read(id) {

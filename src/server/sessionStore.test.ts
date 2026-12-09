@@ -585,6 +585,15 @@ describe("supabase-backed sessions", () => {
     expect(sessionInternals.summarizeStoreError("x".repeat(500)).length).toBeLessThanOrEqual(120);
   });
 
+  it("reports a working memory store without an error field", () => {
+    const status = sessionInternals.describeSessionPersistence(
+      sessionInternals.createMemorySessionPersistence(),
+    );
+
+    expect(status).toMatchObject({ store: "memory", durable: false, ok: true });
+    expect(status.error).toBeUndefined();
+  });
+
   it("describes the file store as durable and writable", () => {
     const directory = mkdtempSync(join(tmpdir(), "litsnow-status-"));
     const status = sessionInternals.describeSessionPersistence(createFileSessionPersistence(directory));
