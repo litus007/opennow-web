@@ -363,7 +363,7 @@ describe("redis-backed sessions", () => {
 });
 
 /** Minimal PostgREST stand-in for the one table the session store uses. */
-function fakeSupabase(options: { missingTable?: boolean; denied?: boolean } = {}): {
+function fakeSupabase(options: { missingTable?: boolean; denied?: boolean; deniedRole?: string } = {}): {
   rows: Map<string, { id: string; snapshot: unknown; expires_at: string }>;
   requests: Array<{ method: string; path: string; apikey?: string }>;
 } {
@@ -386,7 +386,7 @@ function fakeSupabase(options: { missingTable?: boolean; denied?: boolean } = {}
         JSON.stringify({
           code: "42501",
           details: null,
-          hint: "Grant the required privileges to the current role with: GRANT SELECT ON public.litsnow_sessions TO anon;",
+          hint: `Grant the required privileges to the current role with: GRANT SELECT ON public.litsnow_sessions TO ${options.deniedRole ?? "anon"};`,
           message: "permission denied for table litsnow_sessions",
         }),
         { status: 401, headers: { "Content-Type": "application/json" } },
@@ -500,6 +500,19 @@ describe("supabase-backed sessions", () => {
     await expect(store.read(mintSessionId())).rejects.toThrow(/public \(anon\) role/);
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(warn.mock.calls.some((call) => String(call[0]).includes("is not usable yet"))).toBe(true);
+  });
+
+  it("points at the missing grant when the key is right and the table is locked", async () => {
+    fakeSupabase({ denied: true, deniedRole: "service_role" });
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const store = sessionInternals.createSupabaseSessionPersistence({
+      url: "https://proj.supabase.co",
+      key: "sb_secret_real",
+    });
+
+    const status = await store.read(mintSessionId()).catch((error: Error) => error.message);
+    expect(status).toContain("gives service_role no privileges");
+    expect(status).toContain("GRANT SELECT, INSERT, UPDATE, DELETE ON public.litsnow_sessions TO service_role");
   });
 
   it("refuses a public key and keeps the sessions on disk instead", () => {

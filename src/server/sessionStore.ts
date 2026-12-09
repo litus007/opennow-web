@@ -517,12 +517,15 @@ export function createSupabaseSessionPersistence(options: SupabaseSessionOptions
     const body = await response.text();
     if (!response.ok) {
       const detail = body.replace(/\s+/g, " ").trim().slice(0, 200);
-      // 401/403 here means the key acts as `anon` (or the table is locked):
-      // say which key to use instead of only reporting the status.
-      const hint =
-        response.status === 401 || response.status === 403
-          ? " The key acts as a public (anon) role: set SUPABASE_SERVICE_ROLE_KEY to the secret or service_role key of the project."
-          : "";
+      // 401/403 has two causes: the key acts as `anon`, or the table itself has
+      // no privileges for the role. Postgres names the role in its hint; use
+      // that to say what to do instead of only reporting the status.
+      let hint = "";
+      if (response.status === 401 || response.status === 403) {
+        hint = detail.toLowerCase().includes("to service_role")
+          ? ` The key is fine, but ${table} gives service_role no privileges: run GRANT SELECT, INSERT, UPDATE, DELETE ON public.${table} TO service_role; in the SQL editor.`
+          : " The key acts as a public (anon) role: set SUPABASE_SERVICE_ROLE_KEY to the secret or service_role key of the project.";
+      }
       throw new Error(`Supabase answered ${response.status}${detail ? ` (${detail})` : ""}.${hint}`);
     }
     return body ? JSON.parse(body) : null;

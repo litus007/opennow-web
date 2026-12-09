@@ -49,6 +49,10 @@ create index if not exists litsnow_sessions_expires_at_idx
 
 -- Ningú no hi arriba amb la clau pública: només el servidor, amb la de servei.
 alter table public.litsnow_sessions enable row level security;
+
+-- Els projectes nous no donen permisos automàtics a les taules creades
+-- aquí, així que cal dir-ho explícitament.
+grant select, insert, update, delete on public.litsnow_sessions to service_role;
 ```
 
 No calen polítiques: amb RLS activada i cap política, la clau `anon` no pot
@@ -89,6 +93,19 @@ una altra.
 Amb la clau pública el servidor no arrenca el magatzem de Supabase: ho avisa
 al log (`The Supabase key in the environment is the public "anon" key…`) i
 escriu les sessions al disc mentre no la canviis.
+
+### Si surt `permission denied … TO service_role`
+
+Ara la clau és la bona, però la taula no dona permisos al rol `service_role`.
+Passa en els projectes nous de Supabase, que no apliquen permisos automàtics a
+les taules creades al SQL Editor. Al **SQL Editor**:
+
+```sql
+grant select, insert, update, delete on public.litsnow_sessions to service_role;
+```
+
+Al cap d'un minut `/api/health` ha de passar a `"ok": true` sol, sense
+redesplegar: la comprovació fallida es reintenta en segon pla.
 
 ### Alternatives
 
