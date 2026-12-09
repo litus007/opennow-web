@@ -9,7 +9,7 @@ import { claimSession, createSession, getActiveSessions, pollSession, reportSess
 import { fetchSubscription } from "./gfn/subscription";
 import { getLoginProviders } from "./webAuth";
 import { measureNvidiaLatency } from "./preflight";
-import { getSession } from "./sessionStore";
+import { describeSessionPersistence, getSession } from "./sessionStore";
 
 function asyncRoute(handler: (request: Request, response: Response) => Promise<void>) {
   return (request: Request, response: Response, next: NextFunction) => {
@@ -25,7 +25,16 @@ const STARTED_AT = new Date().toISOString();
 
 export function registerApi(app: Express): void {
   app.get("/api/health", (_request, response) => {
-    response.json({ ok: true, runtime: "web", streamer: "webrtc", build: BUILD_REVISION, startedAt: STARTED_AT });
+    // `sessions` says where sign-ins live and whether they survive a deploy, so
+    // that can be checked from outside instead of reading the Render logs.
+    response.json({
+      ok: true,
+      runtime: "web",
+      streamer: "webrtc",
+      build: BUILD_REVISION,
+      startedAt: STARTED_AT,
+      sessions: describeSessionPersistence(),
+    });
   });
 
   app.get("/api/providers", asyncRoute(async (_request, response) => {

@@ -525,6 +525,43 @@ describe("supabase-backed sessions", () => {
     }
   });
 
+  it("tells /api/health which store holds the sessions and whether it works", async () => {
+    fakeSupabase();
+    const store = sessionInternals.createSupabaseSessionPersistence({
+      url: "https://proj.supabase.co",
+      key: "secret",
+    });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(sessionInternals.describeSessionPersistence(store)).toMatchObject({
+      store: "supabase",
+      location: "supabase proj.supabase.co/litsnow_sessions",
+      durable: true,
+      ok: true,
+    });
+  });
+
+  it("reports a broken store with the error instead of hiding it", async () => {
+    fakeSupabase({ denied: true });
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const store = sessionInternals.createSupabaseSessionPersistence({
+      url: "https://proj.supabase.co",
+      key: "secret",
+    });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    const status = sessionInternals.describeSessionPersistence(store);
+    expect(status.ok).toBe(false);
+    expect(status.error).toContain("Supabase answered 401");
+  });
+
+  it("describes the file store as durable and writable", () => {
+    const directory = mkdtempSync(join(tmpdir(), "litsnow-status-"));
+    const status = sessionInternals.describeSessionPersistence(createFileSessionPersistence(directory));
+
+    expect(status).toMatchObject({ store: "files", durable: true, ok: true, location: directory });
+  });
+
   it("is chosen from the environment when its two variables are present", () => {
     const previous = { ...process.env };
     try {

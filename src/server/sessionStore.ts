@@ -41,9 +41,78 @@ export interface SessionPersistence {
   readonly location: string;
   /** True when the store outlives this process, so a deploy keeps everyone signed in. */
   readonly durable: boolean;
+  /** Short name of the store, for `/api/health`. */
+  readonly kind: SessionStoreStatus["store"];
   read(id: string): Promise<WebAuthSessionSnapshot | null>;
   write(id: string, snapshot: WebAuthSessionSnapshot): Promise<void>;
   destroy(id: string): Promise<void>;
+  /** Cached self-check; cheap to call, and retries a failed one in the background. */
+  status(): SessionStoreStatus;
+}
+
+/** What `/api/health` reports about the session store. */
+export interface SessionStoreStatus {
+  /** `supabase`, `redis`, `files` or `memory`. */
+  store: "supabase" | "redis" | "files" | "memory";
+  /** Where it is, e.g. `supabase abc.supabase.co/litsnow_sessions`. */
+  location: string;
+  /** True when a sign-in outlives this process. */
+  durable: boolean;
+  /** Answer of the store's own check. */
+  ok: boolean;
+  /** When that check ran last. */
+  checkedAt: string;
+  /** What went wrong, when `ok` is false. */
+  error?: string;
+}
+
+/**
+ * Remembers the answer of a store's own check, so a health request never waits
+ * on the network. A failing check is retried in the background, at most once a
+ * minute, so a fixed key shows up without a redeploy.
+ */
+function createSelfCheck(
+  kind: SessionStoreStatus["store"],
+  location: string,
+  check: () => Promise<{ ok: boolean; error?: string }>,
+  retryMs = 60_000,
+): { start(): void; status(durable: boolean): SessionStoreStatus } {
+  let result: { ok: boolean; error?: string; checkedAt: number } | null = null;
+  let running = false;
+
+  const run = async (): Promise<void> => {
+    if (running) return;
+    running = true;
+    try {
+      const answer = await check();
+      result = { ...answer, checkedAt: Date.now() };
+    } catch (error) {
+      result = {
+        ok: false,
+        error: error instanceof Error ? error.message : String(error),
+        checkedAt: Date.now(),
+      };
+    } finally {
+      running = false;
+    }
+  };
+
+  return {
+    start(): void {
+      void run();
+    },
+    status(durable) {
+      if (result === null || (!result.ok && Date.now() - result.checkedAt > retryMs)) void run();
+      return {
+        store: kind,
+        location,
+        durable,
+        ok: result?.ok ?? false,
+        checkedAt: new Date(result?.checkedAt ?? Date.now()).toISOString(),
+        ...(result?.ok ? {} : { error: result?.error ?? "the first check has not answered yet" }),
+      };
+    },
+  };
 }
 
 function isStoredSession(value: unknown): value is StoredSession {
@@ -65,6 +134,17 @@ export function createMemorySessionPersistence(location = "memory"): SessionPers
   return {
     location,
     durable: false,
+    kind: "memory",
+    status() {
+      return {
+        store: "memory",
+        location,
+        durable: false,
+        ok: true,
+        checkedAt: new Date().toISOString(),
+        error: "this store lives in memory only",
+      };
+    },
     async read(id) {
       const record = records.get(id);
       if (!record) return null;
@@ -145,6 +225,18 @@ export function createFileSessionPersistence(directory: string): SessionPersiste
   return {
     location: directory,
     durable: true,
+    kind: "files",
+    status() {
+      const ok = ensureDirectory();
+      return {
+        store: "files",
+        location: directory,
+        durable: true,
+        ok,
+        checkedAt: new Date().toISOString(),
+        ...(ok ? {} : { error: `cannot write to ${directory}` }),
+      };
+    },
     async read(id) {
       if (!ensureDirectory()) return fallback.read(id);
       let raw: string;
@@ -201,6 +293,7 @@ export function createFileSessionPersistence(directory: string): SessionPersiste
 
 /** A store that lives outside this process, expressed as three operations. */
 interface RemoteBackend {
+  readonly kind: "supabase" | "redis";
   readonly location: string;
   load(id: string): Promise<StoredSession | null>;
   save(id: string, record: StoredSession): Promise<void>;
@@ -213,7 +306,10 @@ interface RemoteBackend {
  * out, plus the guarantee that a read never overtakes a write from this
  * process.
  */
-function createRemoteSessionPersistence(backend: RemoteBackend): SessionPersistence {
+function createRemoteSessionPersistence(
+  backend: RemoteBackend,
+  selfCheck: { status(durable: boolean): SessionStoreStatus },
+): SessionPersistence {
   const CACHE_LIMIT = 500;
   const cache = new Map<string, StoredSession>();
   const pending = new Map<string, Promise<void>>();
@@ -231,6 +327,8 @@ function createRemoteSessionPersistence(backend: RemoteBackend): SessionPersiste
   return {
     location: backend.location,
     durable: true,
+    kind: backend.kind,
+    status: () => selfCheck.status(true),
     async read(id) {
       // A write from the request that just finished must not lose to this read.
       const inFlight = pending.get(id);
@@ -320,9 +418,16 @@ export function createRedisSessionPersistence(options: RedisSessionOptions): Ses
   };
 
   const keyFor = (id: string): string => `${prefix}${id}`;
+  const location = `redis ${hostOf(endpoint)}`;
+  const selfCheck = createSelfCheck("redis", location, async () => {
+    await command(["PING"]);
+    return { ok: true };
+  });
+  selfCheck.start();
 
   return createRemoteSessionPersistence({
-    location: `redis ${hostOf(endpoint)}`,
+    kind: "redis",
+    location,
     async load(id) {
       const raw = await command(["GET", keyFor(id)]);
       if (typeof raw !== "string") return null;
@@ -346,7 +451,7 @@ export function createRedisSessionPersistence(options: RedisSessionOptions): Ses
     async remove(id) {
       await command(["DEL", keyFor(id)]);
     },
-  });
+  }, selfCheck);
 }
 
 export interface SupabaseSessionOptions {
@@ -423,8 +528,10 @@ export function createSupabaseSessionPersistence(options: SupabaseSessionOptions
     return body ? JSON.parse(body) : null;
   };
 
+  const location = `supabase ${hostOf(base)}/${table}`;
   const backend: RemoteBackend = {
-    location: `supabase ${hostOf(base)}/${table}`,
+    kind: "supabase",
+    location,
     async load(id) {
       const rows = await rest(`?id=eq.${encodeURIComponent(id)}&select=snapshot,expires_at`);
       if (!Array.isArray(rows) || rows.length === 0) return null;
@@ -457,23 +564,28 @@ export function createSupabaseSessionPersistence(options: SupabaseSessionOptions
   };
 
   // Say out loud whether this project is ready: a missing table or a wrong key
-  // would otherwise look like "everyone got signed out again".
-  void (async () => {
+  // would otherwise look like "everyone got signed out again". The answer also
+  // goes to `/api/health`, so it can be checked without the Render logs.
+  const selfCheck = createSelfCheck("supabase", location, async () => {
     try {
       await rest("?select=id&limit=1");
-      console.log(`[Session] Supabase table ${table} is reachable; sessions are stored there.`);
-      await rest(`?expires_at=lt.${encodeURIComponent(new Date().toISOString())}`, {
-        method: "DELETE",
-        headers: { Prefer: "return=minimal" },
-      }).catch(() => undefined);
     } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
       console.warn(
-        `[Session] Supabase table ${table} is not usable yet: ${error instanceof Error ? error.message : String(error)}. Create it with the SQL in RENDER.md; until then sign-ins will not survive a restart.`,
+        `[Session] Supabase table ${table} is not usable yet: ${message} Create it with the SQL in RENDER.md; until then sign-ins will not survive a restart.`,
       );
+      return { ok: false, error: message };
     }
-  })();
+    console.log(`[Session] Supabase table ${table} is reachable; sessions are stored there.`);
+    await rest(`?expires_at=lt.${encodeURIComponent(new Date().toISOString())}`, {
+      method: "DELETE",
+      headers: { Prefer: "return=minimal" },
+    }).catch(() => undefined);
+    return { ok: true };
+  });
+  selfCheck.start();
 
-  return createRemoteSessionPersistence(backend);
+  return createRemoteSessionPersistence(backend, selfCheck);
 }
 
 function firstEnv(...names: string[]): string {
@@ -538,6 +650,13 @@ export function sessionPersistenceFromEnv(): SessionPersistence {
 }
 
 export const sessionPersistence: SessionPersistence = sessionPersistenceFromEnv();
+
+/** What `/api/health` shows about the session store. */
+export function describeSessionPersistence(
+  persistence: SessionPersistence = sessionPersistence,
+): SessionStoreStatus {
+  return persistence.status();
+}
 
 console.log(
   configuredSecret
@@ -694,4 +813,6 @@ export const sessionInternals = {
   createRedisSessionPersistence,
   createSupabaseSessionPersistence,
   sessionPersistenceFromEnv,
+  describeSessionPersistence,
+  createSelfCheck,
 };

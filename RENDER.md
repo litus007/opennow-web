@@ -136,6 +136,28 @@ en un directori temporal: es reconstrueix sola.
 curl -s https://<servei>.onrender.com/api/health
 ```
 
+La resposta diu on viuen les sessions, sense haver de mirar els logs:
+
+```json
+{
+  "ok": true,
+  "build": "3201a2cb2c97",
+  "sessions": {
+    "store": "supabase",
+    "location": "supabase <ref>.supabase.co/litsnow_sessions",
+    "durable": true,
+    "ok": true,
+    "checkedAt": "2026-12-09T18:55:00.000Z"
+  }
+}
+```
+
+`store` és `supabase`, `redis`, `files` o `memory`; `durable` diu si la
+sessió sobreviu a un desplegament. Si `ok` és `false`, el camp `error` porta
+el motiu (per exemple, la clau pública de Supabase). La comprovació no espera
+la xarxa: torna l'últim resultat i, si falla, el reintenta en segon pla un cop
+per minut.
+
 Obre `https://<servei>.onrender.com`, inicia sessió amb el QR i mira que el
 WebSocket de `/api/signaling` no es tanqui amb codi 4401 (sessió absent). Fes un
 desplegament o espera que el servei s'adormi: en tornar, la sessió s'ha de
