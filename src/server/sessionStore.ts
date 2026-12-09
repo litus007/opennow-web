@@ -5,6 +5,7 @@ import { join, resolve } from "node:path";
 import type { NextFunction, Request, RequestHandler, Response } from "express";
 import onHeaders from "on-headers";
 
+import { alerts } from "./alerts";
 import { WebAuthSession, type WebAuthSessionSnapshot } from "./webAuth";
 
 /**
@@ -128,14 +129,29 @@ function createSelfCheck(
   let result: { ok: boolean; error?: string; checkedAt: number } | null = null;
   let running = false;
 
+  const remember = (next: { ok: boolean; error?: string; checkedAt: number }): void => {
+    const previous = result;
+    result = next;
+    // A store that stops saving signs everyone out on the next deploy, so a
+    // change of state is worth a message, not only a log line. A first healthy
+    // answer is quiet: every boot would otherwise announce a recovery.
+    if (previous === null ? next.ok : previous.ok === next.ok) return;
+    alerts.send(
+      `sessions:${kind}`,
+      next.ok
+        ? `Sessions are saved again in ${location}.`
+        : `Sessions are not saved in ${location}: ${summarizeStoreError(next.error ?? "unknown reason")}. Sign-ins will not survive a restart.`,
+    );
+  };
+
   const run = async (): Promise<void> => {
     if (running) return;
     running = true;
     try {
       const answer = await check();
-      result = { ...answer, checkedAt: Date.now() };
+      remember({ ...answer, checkedAt: Date.now() });
     } catch (error) {
-      result = { ok: false, error: failureMessage(error), checkedAt: Date.now() };
+      remember({ ok: false, error: failureMessage(error), checkedAt: Date.now() });
     } finally {
       running = false;
     }

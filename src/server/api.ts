@@ -37,6 +37,13 @@ export function registerApi(app: Express): void {
     });
   });
 
+  // A monitor can watch this one: it answers 503 while sessions cannot be
+  // stored, so an alert arrives without anyone reading `/api/health`.
+  app.get("/api/health/store", (_request, response) => {
+    const sessions = describeSessionPersistence();
+    response.status(sessions.ok ? 200 : 503).json(sessions);
+  });
+
   app.get("/api/providers", asyncRoute(async (_request, response) => {
     response.json(await getLoginProviders());
   }));

@@ -145,6 +145,8 @@ ningú.
 | `OPENNOW_DATA_DIR` | `/tmp/opennow-data` (memòria cau de catàleg i miniatures) |
 | `LITSNOW_KEEPALIVE` | opcional: `off` atura el toc automàtic de la secció 6 |
 | `LITSNOW_KEEPALIVE_INTERVAL_MS` | opcional: cada quant toca el lloc (per defecte `600000`) |
+| `LITSNOW_ALERT_WEBHOOK` | opcional: webhook de xat on arriben els avisos (secció 7) |
+| `LITSNOW_ALERT_COOLDOWN_MS` | opcional: cada quant es pot repetir un avís idèntic (per defecte `1800000`) |
 
 Si canvia el nom del servei o hi poses domini propi, defineix `OPENNOW_ORIGIN`
 amb l'origen públic exacte (`https://...`, sense barra final): la comprovació
@@ -222,3 +224,51 @@ dins no el pot despertar.
   (UptimeRobot, cron-job.org) que demani
   `https://<servei>.onrender.com/api/health` cada 10 minuts i t'avisi si falla.
   Un monitor extern sí que pot despertar un servei que ja s'ha aturat.
+
+## 7. Avisos automàtics
+
+Hi ha dos avisos. El primer el fa el mateix servidor; el segon és una segona
+opinió des de fora.
+
+### Avís al mòbil des del servidor (recomanat)
+
+El servidor envia un missatge curt a un webhook de xat quan les sessions deixen
+de desar-se, quan una petició acaba amb error 500 o quan no es pot tocar a si
+mateix. Amb Discord:
+
+1. Al teu servidor de Discord: **Configuració del servidor → Integracions →
+   Webhooks → Nou webhook**, tria el canal i copia l'URL.
+2. A Render: **Environment → Add environment variable**, clau
+   `LITSNOW_ALERT_WEBHOOK` i valor l'URL copiat.
+3. Desa. Render redesplega sol i al cap d'un minut ja envia avisos.
+
+També val un webhook de Slack (`https://hooks.slack.com/services/…`) o de
+Google Chat: el missatge porta els dos camps que fan servir.
+
+Missatges que arriben:
+
+```
+[<origen>] Sessions are not saved in supabase <ref>.supabase.co/litsnow_sessions: permission denied for table litsnow_sessions — run the GRANT in RENDER.md. Sign-ins will not survive a restart.
+[<origen>] Sessions are saved again in supabase <ref>.supabase.co/litsnow_sessions.
+[<origen>] A request failed with 500: <motiu>
+[<origen>] The site cannot reach itself at https://<servei>.onrender.com/api/health, so it may fall asleep.
+```
+
+Un missatge idèntic no es repeteix fins passats 30 minuts
+(`LITSNOW_ALERT_COOLDOWN_MS`). El retorn a la normalitat sempre arriba. Un
+arrencament amb el magatzem bé no envia res.
+
+### Monitor extern
+
+`/api/health/store` respon **503** quan les sessions no es poden desar i 200
+quan sí. `/api/health` es queda sempre a 200, perquè el health check de Render
+no faci fallar un desplegament per culpa del magatzem.
+
+Posa-hi un monitor gratuït (UptimeRobot, cron-job.org) cada 5 minuts, amb avís
+per correu o mòbil:
+
+- URL: `https://<servei>.onrender.com/api/health/store`
+- Avís si el codi no és 2xx o si no respon.
+
+Aquest monitor també és l'única cosa que pot despertar un servei que ja s'ha
+aturat.

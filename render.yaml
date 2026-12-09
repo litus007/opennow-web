@@ -21,3 +21,8 @@ services:
         sync: false
       - key: SUPABASE_SERVICE_ROLE_KEY
         sync: false
+      # A chat webhook (Discord, Slack, Google Chat) gets a short message when
+      # sessions stop being saved, when a request fails with 500, or when the
+      # site cannot reach itself. See RENDER.md, section 7.
+      - key: LITSNOW_ALERT_WEBHOOK
+        sync: false

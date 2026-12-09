@@ -7,6 +7,8 @@
  * It cannot wake a service that already stopped: nothing runs then. If Render
  * still stops it, add an external monitor (see RENDER.md), which also alerts.
  */
+import { alerts } from "./alerts";
+
 export interface KeepAliveOptions {
   /** Public origin, e.g. `https://litsnow-web.onrender.com`. */
   origin: string;
@@ -56,10 +58,14 @@ export function startKeepAlive(options: KeepAliveOptions): () => void {
 
   const touch = async (): Promise<void> => {
     const ok = await pingHealth(options.origin, timeoutMs);
-    if (ok === lastAnswer) return;
+    const previous = lastAnswer;
+    if (ok === previous) return;
     lastAnswer = ok;
     if (ok) console.log(`[KeepAlive] ${options.origin}/api/health answered; the instance stays awake.`);
     else console.warn(`[KeepAlive] ${options.origin}/api/health did not answer.`);
+    // A healthy first touch is normal; only a change of state is worth a message.
+    if (!ok) alerts.send("keepalive", `The site cannot reach itself at ${options.origin}/api/health, so it may fall asleep.`);
+    else if (previous === false) alerts.send("keepalive", `The site reaches itself again at ${options.origin}/api/health.`);
   };
 
   void touch();

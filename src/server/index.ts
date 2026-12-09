@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import express from "express";
 
+import { alerts } from "./alerts";
 import { registerApi } from "./api";
 import { errorPayload, httpStatusForError } from "./errorHandler";
 import { attachSignalingBridge } from "./signalingBridge";
@@ -65,7 +66,11 @@ if (process.env.NODE_ENV === "production") {
 
 app.use((error: unknown, _request: express.Request, response: express.Response, _next: express.NextFunction) => {
   const status = httpStatusForError(error);
-  if (status >= 500) console.error("[Server]", error);
+  if (status >= 500) {
+    console.error("[Server]", error);
+    const reason = error instanceof Error ? error.message : String(error);
+    alerts.send("server", `A request failed with ${status}: ${reason.slice(0, 200)}`);
+  }
   response.status(status).json(errorPayload(error));
 });
 
