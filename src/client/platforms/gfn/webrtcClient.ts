@@ -3739,11 +3739,17 @@ export class GfnWebRtcClient {
 
     const onClick = () => {
       focusPointerLockTarget();
-      void this.requestPointerLockWithOptionalFullscreen(pointerLockTarget, this.shouldAutoFullscreen()).catch(
-        (err: DOMException) => {
-          this.log(`Pointer lock request failed: ${err.name}: ${err.message}`);
-        },
-      );
+      // A touch screen has no mouse to capture. Locking the pointer there would
+      // only capture the finger away from the on-screen gamepad.
+      const coarsePointer =
+        typeof window.matchMedia === "function" && window.matchMedia("(pointer: coarse)").matches;
+      if (!coarsePointer) {
+        void this.requestPointerLockWithOptionalFullscreen(pointerLockTarget, this.shouldAutoFullscreen()).catch(
+          (err: DOMException) => {
+            this.log(`Pointer lock request failed: ${err.name}: ${err.message}`);
+          },
+        );
+      }
       videoElement.focus();
     };
 

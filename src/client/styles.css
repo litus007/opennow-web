@@ -11225,3 +11225,220 @@ html[data-streaming="true"] .mascot-corner { display: none; }
   color: inherit;
   cursor: pointer;
 }
+
+/* On-screen gamepad for phones and tablets (see TouchControls.tsx) */
+.sv-touch {
+  position: fixed;
+  inset: 0;
+  z-index: 1001;
+  pointer-events: none;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.sv-touch > * {
+  pointer-events: auto;
+}
+
+.sv-touch-button {
+  min-width: 46px;
+  height: 46px;
+  padding: 0 8px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  background: rgba(14, 18, 26, 0.42);
+  color: rgba(255, 255, 255, 0.92);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  line-height: 1;
+  touch-action: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.sv-touch-button:active {
+  background: rgba(255, 255, 255, 0.28);
+  border-color: rgba(255, 255, 255, 0.55);
+}
+
+.sv-touch-stick {
+  position: absolute;
+  bottom: 22px;
+  width: 128px;
+  height: 128px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: rgba(14, 18, 26, 0.32);
+  touch-action: none;
+}
+
+.sv-touch-stick--left {
+  left: 22px;
+}
+
+.sv-touch-stick--right {
+  right: 22px;
+}
+
+.sv-touch-knob {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 56px;
+  height: 56px;
+  margin: -28px 0 0 -28px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.5);
+  background: rgba(255, 255, 255, 0.3);
+}
+
+.sv-touch-stick-label {
+  position: absolute;
+  left: 50%;
+  bottom: -16px;
+  transform: translateX(-50%);
+  font-size: 10px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.55);
+}
+
+.sv-touch-face {
+  position: absolute;
+  right: 168px;
+  bottom: 28px;
+  display: grid;
+  grid-template-columns: repeat(3, 46px);
+  grid-template-rows: repeat(3, 46px);
+  gap: 6px;
+}
+
+.sv-touch-face .sv-touch-button {
+  min-width: 0;
+  height: 46px;
+  padding: 0;
+}
+
+.sv-touch-face--y {
+  grid-column: 2;
+  grid-row: 1;
+}
+
+.sv-touch-face--x {
+  grid-column: 1;
+  grid-row: 2;
+}
+
+.sv-touch-face--b {
+  grid-column: 3;
+  grid-row: 2;
+}
+
+.sv-touch-face--a {
+  grid-column: 2;
+  grid-row: 3;
+}
+
+.sv-touch-shoulders {
+  position: absolute;
+  top: 14px;
+  left: 14px;
+  right: 14px;
+  display: flex;
+  justify-content: space-between;
+}
+
+.sv-touch-shoulders > div {
+  display: flex;
+  gap: 8px;
+}
+
+.sv-touch-shoulders .sv-touch-button {
+  border-radius: 10px;
+}
+
+.sv-touch-center {
+  position: absolute;
+  top: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 8px;
+}
+
+.sv-touch-center .sv-touch-button {
+  min-width: 58px;
+  height: 38px;
+  border-radius: 10px;
+  font-size: 11px;
+}
+
+.sv-touch-close {
+  position: absolute;
+  bottom: 22px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  border-radius: var(--r-sm);
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  background: rgba(14, 18, 26, 0.5);
+  color: rgba(255, 255, 255, 0.85);
+  touch-action: none;
+}
+
+.sv-touch-rotate {
+  display: none;
+}
+
+@media (orientation: portrait) {
+  .sv-touch-rotate {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    display: block;
+    padding: 10px 16px;
+    border-radius: var(--r-sm);
+    background: rgba(14, 18, 26, 0.72);
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    color: rgba(255, 255, 255, 0.9);
+    font-size: 13px;
+  }
+}
+
+@media (pointer: coarse) {
+  .sv-touch-open {
+    position: fixed;
+    left: 50%;
+    bottom: 20px;
+    transform: translateX(-50%);
+    z-index: 1001;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 38px;
+    height: 38px;
+    border-radius: var(--r-sm);
+    border: 1px solid rgba(255, 255, 255, 0.24);
+    background: rgba(14, 18, 26, 0.5);
+    color: rgba(255, 255, 255, 0.85);
+  }
+
+  /* Keep the fullscreen and end buttons away from the sticks. */
+  .sv-fs {
+    top: 64px;
+    right: 12px;
+    bottom: auto;
+  }
+
+  .sv-end {
+    top: 108px;
+    right: 12px;
+    bottom: auto;
+  }
+}

@@ -21,6 +21,7 @@ import { useTranslation } from "../i18n";
 import { controllerButton, readControllerGamepadButtons } from "../utils/controllerGamepad";
 import { formatFileSize, formatSessionTimeRemaining, formatWarningSeconds } from "./stream/streamFormatters";
 import { AntiAfkIndicator, MicrophoneIndicator, RecordingIndicator } from "./stream/StreamIndicators";
+import { TouchControls } from "./stream/TouchControls";
 import { StreamTitleBar } from "./stream/StreamTitleBar";
 import {
   hasVisibleStreamVideo,
@@ -1408,6 +1409,19 @@ export function StreamView({
     };
   }, [exitPrompt.open, isConnecting, showSideBar]);
 
+  // A phone or a tablet gets an on-screen gamepad; a mouse-and-keyboard machine
+  // never sees it. The layer can be closed, and a small button brings it back.
+  const [touchDevice, setTouchDevice] = useState(false);
+  const [touchControlsHidden, setTouchControlsHidden] = useState(false);
+  useEffect(() => {
+    if (typeof window.matchMedia !== "function") return;
+    const query = window.matchMedia("(pointer: coarse)");
+    setTouchDevice(query.matches);
+    const onChange = (event: MediaQueryListEvent): void => setTouchDevice(event.matches);
+    query.addEventListener("change", onChange);
+    return () => query.removeEventListener("change", onChange);
+  }, []);
+
   const nativeInternalHole =
     (nativeRendererActive || gstreamerEnabled) && !nativeExternalRenderer;
 
@@ -2278,6 +2292,22 @@ export function StreamView({
           <div className="sv-hint"><kbd>{CONTROLLER_SIDEBAR_SHORTCUT_DISPLAY}</kbd><span>Controller menu</span></div>
           {shortcuts.toggleMicrophone && <div className="sv-hint"><kbd>{shortcuts.toggleMicrophone}</kbd><span>Mic</span></div>}
         </div>
+      )}
+
+      {/* Touch controls for a phone or a tablet */}
+      {touchDevice && !isConnecting && !hideStreamButtons && (
+        touchControlsHidden ? (
+          <button
+            type="button"
+            className="sv-touch-open"
+            onClick={() => setTouchControlsHidden(false)}
+            aria-label="Show touch controls"
+          >
+            <Gamepad2 size={18} />
+          </button>
+        ) : (
+          <TouchControls onClose={() => setTouchControlsHidden(true)} />
+        )
       )}
 
       {/* Game title (bottom-center, fades) */}
