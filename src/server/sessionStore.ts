@@ -66,6 +66,61 @@ export interface SessionStoreStatus {
   error?: string;
 }
 
+/** A store failure, plus the cause that explains it. */
+function failureMessage(error: unknown): string {
+  const parts: string[] = [];
+  let current: unknown = error;
+  for (let depth = 0; current !== undefined && current !== null && depth < 3; depth += 1) {
+    const text = current instanceof Error ? current.message : String(current);
+    if (text && !parts.includes(text)) parts.push(text);
+    current = current instanceof Error ? (current as { cause?: unknown }).cause : undefined;
+  }
+  return parts.join(": ");
+}
+
+const ERROR_SUMMARY_LIMIT = 120;
+
+/**
+ * One short line that names why the store failed, for `/api/health`. The full
+ * text, with the Postgres answer and hint, stays in the log.
+ */
+export function summarizeStoreError(message: string): string {
+  const text = message.replace(/\s+/g, " ").trim();
+  const lower = text.toLowerCase();
+  // PostgREST answers with JSON, and its `message` is the real cause.
+  const cause = /"message":\s*"((?:[^"\\]|\\.)*)"/.exec(text)?.[1] ?? null;
+  const status = /\banswered (\d{3})\b/.exec(text)?.[1];
+
+  const summary = (() => {
+    if (lower.includes("permission denied")) {
+      const reason = /(permission denied for (?:table|relation) [^\s",)]+)/i.exec(text)?.[1];
+      return `${reason ?? "permission denied"} — run the GRANT in RENDER.md`;
+    }
+    if (lower.includes("does not exist")) {
+      const table = /(?:relation|table) "?([\w."]+?)"? does not exist/i.exec(text)?.[1];
+      return `${table ? `table ${table} does not exist` : "the table does not exist"} — create it with the SQL in RENDER.md`;
+    }
+    if (lower.includes("enotfound") || lower.includes("getaddrinfo") || lower.includes("econnrefused")) {
+      const host = /\b(?:ENOTFOUND|ECONNREFUSED)\s+(\S+)/i.exec(text)?.[1];
+      const why = lower.includes("econnrefused") ? "connection refused" : "host not found";
+      return `cannot reach the project${host ? ` at ${host}` : ""} (${why})`;
+    }
+    if (lower.includes("timeout") || lower.includes("timed out") || lower.includes("aborted")) {
+      return "the store did not answer in time";
+    }
+    if (status) {
+      if (cause) return `${cause} (HTTP ${status})`;
+      if (status === "401" || status === "403") return `the store refused the key (HTTP ${status})`;
+      return `the store answered HTTP ${status}`;
+    }
+    return cause ?? text;
+  })();
+
+  return summary.length <= ERROR_SUMMARY_LIMIT
+    ? summary
+    : `${summary.slice(0, ERROR_SUMMARY_LIMIT - 1).trimEnd()}…`;
+}
+
 /**
  * Remembers the answer of a store's own check, so a health request never waits
  * on the network. A failing check is retried in the background, at most once a
@@ -87,11 +142,7 @@ function createSelfCheck(
       const answer = await check();
       result = { ...answer, checkedAt: Date.now() };
     } catch (error) {
-      result = {
-        ok: false,
-        error: error instanceof Error ? error.message : String(error),
-        checkedAt: Date.now(),
-      };
+      result = { ok: false, error: failureMessage(error), checkedAt: Date.now() };
     } finally {
       running = false;
     }
@@ -109,7 +160,9 @@ function createSelfCheck(
         durable,
         ok: result?.ok ?? false,
         checkedAt: new Date(result?.checkedAt ?? Date.now()).toISOString(),
-        ...(result?.ok ? {} : { error: result?.error ?? "the first check has not answered yet" }),
+        ...(result?.ok
+          ? {}
+          : { error: summarizeStoreError(result?.error ?? "the first check has not answered yet") }),
       };
     },
   };
@@ -516,7 +569,9 @@ export function createSupabaseSessionPersistence(options: SupabaseSessionOptions
     });
     const body = await response.text();
     if (!response.ok) {
-      const detail = body.replace(/\s+/g, " ").trim().slice(0, 200);
+      // Keep the whole Postgres answer (message and hint); the health summary
+      // picks the reason out of it.
+      const detail = body.replace(/\s+/g, " ").trim().slice(0, 400);
       // 401/403 has two causes: the key acts as `anon`, or the table itself has
       // no privileges for the role. Postgres names the role in its hint; use
       // that to say what to do instead of only reporting the status.
@@ -573,7 +628,7 @@ export function createSupabaseSessionPersistence(options: SupabaseSessionOptions
     try {
       await rest("?select=id&limit=1");
     } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
+      const message = failureMessage(error);
       console.warn(
         `[Session] Supabase table ${table} is not usable yet: ${message} Create it with the SQL in RENDER.md; until then sign-ins will not survive a restart.`,
       );
@@ -817,5 +872,6 @@ export const sessionInternals = {
   createSupabaseSessionPersistence,
   sessionPersistenceFromEnv,
   describeSessionPersistence,
+  summarizeStoreError,
   createSelfCheck,
 };

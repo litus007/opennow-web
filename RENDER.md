@@ -171,7 +171,10 @@ La resposta diu on viuen les sessions, sense haver de mirar els logs:
 
 `store` és `supabase`, `redis`, `files` o `memory`; `durable` diu si la
 sessió sobreviu a un desplegament. Si `ok` és `false`, el camp `error` porta
-el motiu (per exemple, la clau pública de Supabase). La comprovació no espera
+un resum curt del motiu real, per exemple
+`permission denied for table litsnow_sessions — run the GRANT in RENDER.md`
+o `cannot reach the project at <ref>.supabase.co (host not found)`. El detall
+sencer queda als logs de Render. La comprovació no espera
 la xarxa: torna l'últim resultat i, si falla, el reintenta en segon pla un cop
 per minut.
 

@@ -565,7 +565,24 @@ describe("supabase-backed sessions", () => {
 
     const status = sessionInternals.describeSessionPersistence(store);
     expect(status.ok).toBe(false);
-    expect(status.error).toContain("Supabase answered 401");
+    expect(status.error).toContain("permission denied for table litsnow_sessions");
+    expect(status.error).toContain("run the GRANT");
+    expect(status.error!.length).toBeLessThanOrEqual(120);
+  });
+
+  it("keeps the health error one short line that says the real reason", () => {
+    const denied =
+      'Supabase answered 401 ({"code":"42501","details":null,"hint":"Grant the required privileges to the current role with: GRANT SELECT ON public.litsnow_sessions TO service_role;","message":"permission denied for table litsnow_sessions"}).';
+    expect(sessionInternals.summarizeStoreError(denied)).toBe(
+      "permission denied for table litsnow_sessions — run the GRANT in RENDER.md",
+    );
+    expect(sessionInternals.summarizeStoreError("fetch failed: getaddrinfo ENOTFOUND dead.invalid")).toBe(
+      "cannot reach the project at dead.invalid (host not found)",
+    );
+    expect(sessionInternals.summarizeStoreError("The operation was aborted due to timeout")).toBe(
+      "the store did not answer in time",
+    );
+    expect(sessionInternals.summarizeStoreError("x".repeat(500)).length).toBeLessThanOrEqual(120);
   });
 
   it("describes the file store as durable and writable", () => {
