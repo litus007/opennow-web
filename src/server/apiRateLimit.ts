@@ -15,9 +15,16 @@ export interface ApiRateLimitOptions {
   general?: ApiRateLimitBudget;
   /**
    * Tighter budgets by first path segment: `auth` covers `/api/auth/...`,
-   * `stream` covers `/api/stream/...`.
+   * `stream` covers `/api/stream/...`. A request that matches `paths` uses only
+   * that budget, not the group one.
    */
   groups?: Record<string, ApiRateLimitBudget>;
+  /**
+   * Budgets for one exact path, e.g. `/stream/poll`. The launch screen polls it
+   * every couple of seconds, so it needs more room than the rest of the stream
+   * calls and must not use up their budget.
+   */
+  paths?: Record<string, ApiRateLimitBudget>;
   /** Paths that never count, e.g. `/health` for the hosting health check. */
   exempt?: string[];
   now?: () => number;
@@ -26,6 +33,8 @@ export interface ApiRateLimitOptions {
 export const DEFAULT_API_RATE_LIMIT: ApiRateLimitBudget = { limit: 120, windowMs: 60_000 };
 export const DEFAULT_AUTH_RATE_LIMIT: ApiRateLimitBudget = { limit: 30, windowMs: 60_000 };
 export const DEFAULT_STREAM_RATE_LIMIT: ApiRateLimitBudget = { limit: 10, windowMs: 60_000 };
+/** A launch polls every two seconds or so, and waits in a queue for minutes. */
+export const DEFAULT_POLL_RATE_LIMIT: ApiRateLimitBudget = { limit: 120, windowMs: 60_000 };
 
 /** Health is polled by the host and by the keep-alive ping; it must always answer. */
 const EXEMPT_PATHS = ["/health", "/health/store"];
@@ -55,6 +64,12 @@ export function apiRateLimitFromEnv(env: NodeJS.ProcessEnv = process.env): ApiRa
         windowMs: 60_000,
       },
     },
+    paths: {
+      "/stream/poll": {
+        limit: positiveInteger(env.LITSNOW_API_POLL_LIMIT, DEFAULT_POLL_RATE_LIMIT.limit),
+        windowMs: 60_000,
+      },
+    },
     exempt: EXEMPT_PATHS,
   };
 }
@@ -81,6 +96,7 @@ function refuse(response: Response, budget: ApiRateLimitBudget): void {
 export function createApiRateLimit(options: ApiRateLimitOptions = {}): RequestHandler {
   const general = options.general ?? DEFAULT_API_RATE_LIMIT;
   const groups = options.groups ?? {};
+  const paths = options.paths ?? {};
   const exempt = new Set(options.exempt ?? EXEMPT_PATHS);
   const generalLimiter: CoopLimiter = createWindowLimiter({ ...general, now: options.now });
   const groupLimiters = new Map<string, CoopLimiter>();
@@ -109,11 +125,20 @@ export function createApiRateLimit(options: ApiRateLimitOptions = {}): RequestHa
       request.headers as Record<string, string | string[] | undefined>,
       request.socket?.remoteAddress,
     );
-    const groupName = firstSegment(path);
-    const groupBudget = groups[groupName];
-    if (groupBudget && groupBudget.limit > 0 && !limiterFor(groupName, groupBudget).allow(address)) {
-      refuse(response, groupBudget);
-      return;
+    // An exact path wins: a poll is frequent by design and has its own budget.
+    const pathBudget = paths[path];
+    if (pathBudget) {
+      if (pathBudget.limit > 0 && !limiterFor(`path:${path}`, pathBudget).allow(address)) {
+        refuse(response, pathBudget);
+        return;
+      }
+    } else {
+      const groupName = firstSegment(path);
+      const groupBudget = groups[groupName];
+      if (groupBudget && groupBudget.limit > 0 && !limiterFor(groupName, groupBudget).allow(address)) {
+        refuse(response, groupBudget);
+        return;
+      }
     }
     if (general.limit > 0 && !generalLimiter.allow(address)) {
       refuse(response, general);

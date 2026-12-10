@@ -145,6 +145,41 @@ describe("api rate limit", () => {
     }
   });
 
+  it("keeps polling during a launch after the stream budget is spent", () => {
+    const handler = createApiRateLimit({
+      general: { limit: 1_000, windowMs: 60_000 },
+      groups: { stream: { limit: 3, windowMs: 60_000 } },
+      paths: { "/stream/poll": { limit: 120, windowMs: 60_000 } },
+    });
+
+    for (let index = 0; index < 3; index += 1) {
+      expect(run(handler, request("/stream/create", "203.0.113.5", "POST")).next).toHaveBeenCalled();
+    }
+    expect(run(handler, request("/stream/create", "203.0.113.5", "POST")).next).not.toHaveBeenCalled();
+
+    // A launch polls every couple of seconds; it must not be the next refusal.
+    for (let index = 0; index < 60; index += 1) {
+      expect(run(handler, request("/stream/poll", "203.0.113.5", "POST")).next).toHaveBeenCalled();
+    }
+  });
+
+  it("gives the poll its own ceiling", () => {
+    const handler = createApiRateLimit({
+      general: { limit: 1_000, windowMs: 60_000 },
+      paths: { "/stream/poll": { limit: 3, windowMs: 60_000 } },
+    });
+
+    for (let index = 0; index < 3; index += 1) {
+      expect(run(handler, request("/stream/poll", "203.0.113.5", "POST")).next).toHaveBeenCalled();
+    }
+    const refused = run(handler, request("/stream/poll", "203.0.113.5", "POST"));
+
+    expect(refused.next).not.toHaveBeenCalled();
+    expect(refused.res.statusCode).toBe(429);
+    // The rest of the stream calls still have their own budget.
+    expect(run(handler, request("/stream/stop", "203.0.113.5", "POST")).next).toHaveBeenCalled();
+  });
+
   it("reads the budgets from the environment", () => {
     const options = apiRateLimitFromEnv({
       LITSNOW_API_RATE_LIMIT: "300",
@@ -155,6 +190,7 @@ describe("api rate limit", () => {
     expect(options.general?.limit).toBe(300);
     expect(options.groups?.auth.limit).toBe(5);
     expect(options.groups?.stream.limit).toBe(2);
+    expect(options.paths?.["/stream/poll"].limit).toBe(120);
     expect(options.exempt).toContain("/health");
   });
 
@@ -164,5 +200,12 @@ describe("api rate limit", () => {
     expect(options.general?.limit).toBe(120);
     expect(options.groups?.auth.limit).toBe(30);
     expect(options.groups?.stream.limit).toBe(10);
+    expect(options.paths?.["/stream/poll"].limit).toBe(120);
+  });
+
+  it("lets the poll budget be raised from the environment", () => {
+    const options = apiRateLimitFromEnv({ LITSNOW_API_POLL_LIMIT: "300" } as NodeJS.ProcessEnv);
+
+    expect(options.paths?.["/stream/poll"].limit).toBe(300);
   });
 });
