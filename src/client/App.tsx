@@ -266,6 +266,7 @@ export function App(): JSX.Element {
     microphoneMode: "disabled",
     microphoneDeviceId: "",
     hideStreamButtons: false,
+    touchControlsMode: "auto",
     showAntiAfkIndicator: true,
     showStatsOnLaunch: false,
     hideServerSelector: false,
@@ -3995,6 +3996,7 @@ export function App(): JSX.Element {
               recording: shortcuts.recording.canonical,
             }}
             hideStreamButtons={settings.hideStreamButtons}
+            touchControlsMode={settings.touchControlsMode}
             serverRegion={session?.serverIp}
             antiAfkEnabled={antiAfkEnabled}
             antiAfkAckNonce={antiAfkAckNonce}

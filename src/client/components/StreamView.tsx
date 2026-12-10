@@ -10,7 +10,7 @@ import type { StreamDiagnosticsStore } from "../utils/streamDiagnosticsStore";
 import { useStreamDiagnosticsSelector } from "../utils/streamDiagnosticsStore";
 import { getStoreDisplayName, getStoreIconComponent } from "./GameCard";
 import { RemainingPlaytimeIndicator, SessionElapsedIndicator } from "./ElapsedSessionIndicators";
-import type { MicrophoneMode, ScreenshotEntry, RecordingEntry, SubscriptionInfo, VideoShaderSettings } from "@shared/gfn";
+import type { MicrophoneMode, ScreenshotEntry, RecordingEntry, SubscriptionInfo, TouchControlsMode, VideoShaderSettings } from "@shared/gfn";
 import { DEFAULT_VIDEO_SHADER_SETTINGS } from "@shared/gfn";
 import { VideoShaderPipeline } from "../platforms/gfn/videoShaderPipeline";
 import { formatShortcutForDisplay, isShortcutMatch, normalizeShortcut, shortcutFromKeyboardEvent } from "../shortcuts";
@@ -58,6 +58,7 @@ interface StreamViewProps {
     recording: string;
   };
   hideStreamButtons?: boolean;
+  touchControlsMode?: TouchControlsMode;
   serverRegion?: string;
   antiAfkEnabled: boolean;
   antiAfkAckNonce: number;
@@ -157,6 +158,7 @@ export function StreamView({
   subscriptionInfo,
   micTrack,
   hideStreamButtons = false,
+  touchControlsMode = "auto",
   allowEscapeToExitFullscreen,
   className,
   videoShader,
@@ -1411,6 +1413,7 @@ export function StreamView({
 
   // A phone or a tablet gets an on-screen gamepad; a mouse-and-keyboard machine
   // never sees it. The layer can be closed, and a small button brings it back.
+  // Settings choose "auto" (touch screens only), "always" or "never".
   const [touchDevice, setTouchDevice] = useState(false);
   const [touchControlsHidden, setTouchControlsHidden] = useState(false);
   useEffect(() => {
@@ -1421,6 +1424,8 @@ export function StreamView({
     query.addEventListener("change", onChange);
     return () => query.removeEventListener("change", onChange);
   }, []);
+  const showTouchControls =
+    touchControlsMode === "always" || (touchControlsMode === "auto" && touchDevice);
 
   const nativeInternalHole =
     (nativeRendererActive || gstreamerEnabled) && !nativeExternalRenderer;
@@ -2295,7 +2300,7 @@ export function StreamView({
       )}
 
       {/* Touch controls for a phone or a tablet */}
-      {touchDevice && !isConnecting && !hideStreamButtons && (
+      {showTouchControls && !isConnecting && !hideStreamButtons && (
         touchControlsHidden ? (
           <button
             type="button"

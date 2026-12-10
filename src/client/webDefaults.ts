@@ -47,6 +47,7 @@ export const WEB_DEFAULT_SETTINGS: Settings = {
   microphoneMode: "disabled",
   microphoneDeviceId: "",
   hideStreamButtons: false,
+  touchControlsMode: "auto",
   showAntiAfkIndicator: true,
   showStatsOnLaunch: false,
   hideServerSelector: false,

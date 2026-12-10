@@ -19,6 +19,8 @@ import { normalizeStreamPreferences } from "./stream";
 export type AppAccentColor = "green" | "blue" | "violet" | "amber" | "rose";
 export type AppTheme = "light" | "dark" | "auto";
 export type MicrophoneMode = "disabled" | "push-to-talk" | "voice-activity";
+/** When the on-screen gamepad appears: on touch screens, always, or never. */
+export type TouchControlsMode = "auto" | "always" | "never";
 export type AspectRatio = "16:9" | "16:10" | "21:9" | "32:9";
 export type RuntimePlatform =
   | "aix"
@@ -89,6 +91,7 @@ export interface Settings {
   microphoneMode: MicrophoneMode;
   microphoneDeviceId: string;
   hideStreamButtons: boolean;
+  touchControlsMode: TouchControlsMode;
   showAntiAfkIndicator: boolean;
   showStatsOnLaunch: boolean;
   /** Skip the free-tier queue server selection modal and launch with default routing */

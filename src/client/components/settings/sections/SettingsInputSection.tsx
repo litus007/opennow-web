@@ -38,7 +38,20 @@ export function SettingsInputSection({ settings, showAll, handleChange }: Settin
   const [screenshotError, setScreenshotError] = useState<string | null>(null);
   const [recordingError, setRecordingError] = useState<string | null>(null);
   const [keyboardLayoutDropdownOpen, setKeyboardLayoutDropdownOpen] = useState(false);
+  const [touchControlsDropdownOpen, setTouchControlsDropdownOpen] = useState(false);
   const keyboardLayoutDropdownRef = useRef<HTMLDivElement | null>(null);
+  const touchControlsDropdownRef = useRef<HTMLDivElement | null>(null);
+  const touchControlsOptions = useMemo(
+    () => [
+      { value: "auto" as const, label: t("settings.input.touchControlsAuto") },
+      { value: "always" as const, label: t("settings.input.touchControlsAlways") },
+      { value: "never" as const, label: t("settings.input.touchControlsNever") },
+    ],
+    [t],
+  );
+  const selectedTouchControlsName =
+    touchControlsOptions.find((option) => option.value === settings.touchControlsMode)?.label
+    ?? touchControlsOptions[0].label;
 
   useEffect(() => { setToggleStatsInput(settings.shortcutToggleStats); }, [settings.shortcutToggleStats]);
   useEffect(() => { setTogglePointerLockInput(settings.shortcutTogglePointerLock); }, [settings.shortcutTogglePointerLock]);
@@ -58,6 +71,9 @@ export function SettingsInputSection({ settings, showAll, handleChange }: Settin
       const target = event.target as Node;
       if (keyboardLayoutDropdownRef.current && !keyboardLayoutDropdownRef.current.contains(target)) {
         setKeyboardLayoutDropdownOpen(false);
+      }
+      if (touchControlsDropdownRef.current && !touchControlsDropdownRef.current.contains(target)) {
+        setTouchControlsDropdownOpen(false);
       }
     };
     document.addEventListener("mousedown", handlePointerDown);
@@ -292,6 +308,43 @@ export function SettingsInputSection({ settings, showAll, handleChange }: Settin
             />
             <span className="settings-toggle-track" />
           </label>
+        </div>
+
+        <div className="settings-row settings-row--top-aligned">
+          <label className="settings-label settings-label--wrap">
+            {t("settings.input.touchControls")}
+            <span className="settings-hint">{t("settings.input.touchControlsHint")}</span>
+          </label>
+          <div className="settings-dropdown settings-dropdown--constrained" ref={touchControlsDropdownRef}>
+            <button
+              type="button"
+              className={`settings-dropdown-selected ${touchControlsDropdownOpen ? "open" : ""}`}
+              onClick={() => setTouchControlsDropdownOpen((open) => !open)}
+            >
+              <span className="settings-dropdown-selected-name">{selectedTouchControlsName}</span>
+              <svg viewBox="0 0 16 16" width="14" height="14" fill="currentColor" className={`settings-dropdown-chevron ${touchControlsDropdownOpen ? "flipped" : ""}`}>
+                <path d="M4.47 5.97a.75.75 0 0 1 1.06 0L8 8.44l2.47-2.47a.75.75 0 1 1 1.06 1.06l-3 3a.75.75 0 0 1-1.06 0l-3-3a.75.75 0 0 1 0-1.06Z" />
+              </svg>
+            </button>
+            {touchControlsDropdownOpen && (
+              <div className="settings-dropdown-menu">
+                {touchControlsOptions.map((option) => (
+                  <button
+                    key={option.value}
+                    type="button"
+                    className={`settings-dropdown-item ${settings.touchControlsMode === option.value ? "active" : ""}`}
+                    onClick={() => {
+                      handleChange("touchControlsMode", option.value);
+                      setTouchControlsDropdownOpen(false);
+                    }}
+                  >
+                    <span>{option.label}</span>
+                    {settings.touchControlsMode === option.value && <Check size={14} className="settings-dropdown-check" />}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
         </div>
 
         <div className="settings-row settings-row--column">

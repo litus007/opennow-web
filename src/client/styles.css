@@ -11442,3 +11442,77 @@ html[data-streaming="true"] .mascot-corner { display: none; }
     bottom: auto;
   }
 }
+
+/* In portrait the gamepad does not fit; show the rotate message alone. */
+@media (orientation: portrait) {
+  .sv-touch-stick,
+  .sv-touch-face,
+  .sv-touch-shoulders,
+  .sv-touch-center,
+  .sv-touch-close {
+    display: none;
+  }
+}
+
+/* Small phones: shrink the gamepad so the sticks and the face buttons keep a gap. */
+@media (max-width: 560px), (max-height: 420px) {
+  .sv-touch-stick {
+    bottom: 14px;
+    width: 104px;
+    height: 104px;
+  }
+
+  .sv-touch-stick--left {
+    left: 14px;
+  }
+
+  .sv-touch-stick--right {
+    right: 14px;
+  }
+
+  .sv-touch-knob {
+    width: 46px;
+    height: 46px;
+    margin: -23px 0 0 -23px;
+  }
+
+  .sv-touch-button {
+    min-width: 40px;
+    height: 40px;
+    font-size: 11px;
+  }
+
+  .sv-touch-face {
+    right: 128px;
+    bottom: 16px;
+    grid-template-columns: repeat(3, 40px);
+    grid-template-rows: repeat(3, 40px);
+    gap: 5px;
+  }
+
+  .sv-touch-face .sv-touch-button {
+    height: 40px;
+  }
+
+  .sv-touch-shoulders {
+    top: 8px;
+    left: 8px;
+    right: 8px;
+  }
+
+  .sv-touch-center {
+    top: 8px;
+  }
+
+  .sv-touch-center .sv-touch-button {
+    min-width: 52px;
+    height: 34px;
+    font-size: 10px;
+  }
+
+  .sv-touch-close {
+    bottom: 14px;
+    width: 34px;
+    height: 34px;
+  }
+}
