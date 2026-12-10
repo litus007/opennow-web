@@ -394,6 +394,17 @@ async function main() {
     const ownLinkLabel = await panel.cdp.evaluate(
       "document.querySelector('.coop-own-link .coop-label')?.textContent?.trim() ?? null",
     );
+    // Between good and bad: 70 ms with little loss is the middle band.
+    await panel.cdp.evaluate(`(() => {
+      const current = window.__panelStore.getSnapshot();
+      window.__panelStore.set({ ...current, rttMs: 70, packetLossPercent: 0.5 });
+      return true;
+    })()`);
+    const ownLinkFair = await waitFor(
+      () => ownLinkLevel(panel).then((level) => (level === "fair" ? level : false)),
+      30_000,
+      "the panel's own link to turn weak",
+    );
     await panel.cdp.evaluate(`(() => {
       const current = window.__panelStore.getSnapshot();
       window.__panelStore.set({ ...current, rttMs: 140, packetLossPercent: 6 });
@@ -408,6 +419,7 @@ async function main() {
     const problems = [];
     // The wait above already fails when the line never turns poor.
     if (ownLinkGood !== "good") problems.push(`the panel's own link starts as ${ownLinkGood}, not good`);
+    if (ownLinkFair !== "fair") problems.push(`the panel's own link shows ${ownLinkFair}, not fair`);
     if (!ownLinkLabel) problems.push("the panel shows no own-link label");
     if (remaining.id === firstGuestId) problems.push("the host dropped the second guest, not the first");
     if (!remainingQuality) problems.push("the remaining guest lost its link quality");
@@ -456,7 +468,7 @@ async function main() {
       guestBadges: { first: firstBadge, firstText: firstBadgeText, second: secondBadge, secondText: secondBadgeText },
       slowGuests: slowGuests.map((entry) => ({ name: entry.name, slot: entry.slot, quality: entry.quality, slow: entry.slow })),
       remainingGuest: { id: remaining.id, quality: remainingQuality },
-      ownLink: { first: ownLinkGood, label: ownLinkLabel, afterBadNumbers: ownLinkPoor },
+      ownLink: { first: ownLinkGood, label: ownLinkLabel, fair: ownLinkFair, afterBadNumbers: ownLinkPoor },
       problems,
     }, null, 2));
 
