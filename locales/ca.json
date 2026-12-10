@@ -1103,6 +1103,8 @@
     }
   },
   "errors": {
+    "rateLimited": "Massa peticions. Espera {{seconds}} segons i torna-ho a provar.",
+    "rateLimitedTitle": "Massa peticions",
     "launchUnknown": "El joc no s'ha pogut iniciar. Torna-ho a provar.",
     "resumeQueuedSessionAction": "Reprèn la sessió de la cua",
     "noVideo": {

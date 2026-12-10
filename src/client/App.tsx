@@ -121,7 +121,7 @@ import { PreflightWarning } from "./components/PreflightWarning";
 import { QueuedSessionPrompt } from "./components/QueuedSessionPrompt";
 import { applyAccentColor, applyTheme, applyTranslucentUI } from "./lib/uiCustomization";
 import { useTranslation } from "./i18n";
-import { isRetryableRequestError } from "./api";
+import { isRetryableRequestError, rateLimitWaitSeconds } from "./api";
 
 // UI Components
 import { LoginScreen } from "./components/LoginScreen";
@@ -166,6 +166,8 @@ const SESSION_AD_POLL_INTERVAL_MS = 30000;
  * 10 failures at 2 s each is roughly 20 s of bad luck.
  */
 const MAX_TRANSIENT_POLL_FAILURES = 10;
+/** How often one launch waits out a rate limit before it reports the error. */
+const MAX_RATE_LIMIT_WAITS = 2;
 const DISMISSED_LAUNCH_WARNINGS_KEY = "opennow.launchWarning.dismissedGames";
 
 /** Game ids whose launch warning the user closed, kept across reloads. */
@@ -2599,6 +2601,7 @@ export function App(): JSX.Element {
     let latestSession = startedSession;
     let attempt = 0;
     let consecutivePollFailures = 0;
+    let rateLimitWaits = 0;
 
     setSession(startedSession);
     setQueuePosition(startedSession.queuePosition);
@@ -2662,6 +2665,16 @@ export function App(): JSX.Element {
         setPollRetry(null);
       } catch (error) {
         if (isAborted()) return null;
+        // The server asked for a pause: wait the time it says instead of
+        // failing a normal launch with a generic error.
+        const waitSeconds = rateLimitWaitSeconds(error);
+        if (waitSeconds !== null && rateLimitWaits < MAX_RATE_LIMIT_WAITS) {
+          rateLimitWaits += 1;
+          setPollRetry({ attempt: rateLimitWaits, max: MAX_RATE_LIMIT_WAITS });
+          updateLoadingStep(isSessionInQueue(latestSession) ? "queue" : "setup");
+          await sleep(waitSeconds * 1000 + 250);
+          continue;
+        }
         consecutivePollFailures += 1;
         if (!isRetryableRequestError(error) || consecutivePollFailures > MAX_TRANSIENT_POLL_FAILURES) {
           setPollRetry(null);

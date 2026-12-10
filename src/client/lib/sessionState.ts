@@ -202,6 +202,17 @@ export function toLaunchErrorState(
     };
   }
 
+  // The message already says how long to wait, so keep it and give the screen
+  // a title that matches.
+  if (error && typeof error === "object" && (error as { status?: unknown }).status === 429) {
+    return {
+      stage,
+      title: t("errors.rateLimitedTitle"),
+      description: messageFromError || t("errors.rateLimited", { seconds: 60 }),
+      codeLabel: toCodeLabel(code),
+    };
+  }
+
   if (
     isSessionLimitError(error) ||
     combined.includes("SESSION_LIMIT") ||

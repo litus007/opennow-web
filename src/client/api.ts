@@ -18,6 +18,7 @@ import {
 } from "@shared/gfn";
 import { unsupportedNativeCloudGsyncCapabilities } from "@shared/cloudGsync";
 import type { BrowserSession, QrChallenge, QrPollResult } from "./types";
+import { t } from "./i18n";
 import { WEB_DEFAULT_SETTINGS } from "./webDefaults";
 
 /** Thrown when the browser could not reach the server at all. */
@@ -26,6 +27,33 @@ export class NetworkError extends Error {
     super("Network request failed");
     this.name = "NetworkError";
   }
+}
+
+/**
+ * Thrown when the server asks for a pause (HTTP 429). The message already says
+ * how many seconds to wait, so every screen shows something useful without
+ * knowing about rate limits.
+ */
+export class RateLimitError extends Error {
+  readonly status = 429;
+  readonly retryAfterSeconds: number;
+
+  constructor(retryAfterSeconds: number) {
+    super(t("errors.rateLimited", { seconds: retryAfterSeconds }));
+    this.name = "RateLimitError";
+    this.retryAfterSeconds = retryAfterSeconds;
+  }
+}
+
+/** The pause a rate-limited answer asks for, in seconds, or null. */
+export function rateLimitWaitSeconds(error: unknown): number | null {
+  if (error instanceof RateLimitError) return error.retryAfterSeconds;
+  if (error && typeof error === "object") {
+    const status = (error as { status?: unknown }).status;
+    const seconds = (error as { retryAfterSeconds?: unknown }).retryAfterSeconds;
+    if (status === 429 && typeof seconds === "number" && seconds > 0) return Math.ceil(seconds);
+  }
+  return null;
 }
 
 /**
@@ -58,7 +86,17 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
   }
   if (!response.ok) {
     const payload = await response.json().catch(() => null) as
-      { error?: string; title?: string; code?: number } | null;
+      { error?: string; title?: string; code?: number; retryAfterSeconds?: number } | null;
+    if (response.status === 429) {
+      const fromBody = typeof payload?.retryAfterSeconds === "number" ? payload.retryAfterSeconds : null;
+      const fromHeader = Number.parseInt(response.headers.get("Retry-After") ?? "", 10);
+      const seconds = fromBody && fromBody > 0
+        ? Math.ceil(fromBody)
+        : Number.isFinite(fromHeader) && fromHeader > 0
+          ? fromHeader
+          : 60;
+      throw new RateLimitError(seconds);
+    }
     // Keep the server's own words and GFN code, so the loading screen can show
     // the real reason instead of "Request failed (502)".
     const error = new Error(payload?.error ?? `Request failed (${response.status})`) as Error & {

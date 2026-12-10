@@ -1097,6 +1097,8 @@
     }
   },
   "errors": {
+    "rateLimited": "Too many requests. Wait {{seconds}} seconds and try again.",
+    "rateLimitedTitle": "Too many requests",
     "launchUnknown": "The game could not start. Please try again.",
     "resumeQueuedSessionAction": "Resume the queued session",
     "noVideo": {
