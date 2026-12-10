@@ -47,6 +47,7 @@ export function CoopPanel({ getStream, onClose }: CoopPanelProps) {
   }, []);
 
   const link = state.code ? coopGuestLink(state.code) : "";
+  const slowGuests = state.guests.filter((guest) => guest.connected && guest.slow);
 
   const copyLink = async (): Promise<void> => {
     if (!link) return;
@@ -99,6 +100,12 @@ export function CoopPanel({ getStream, onClose }: CoopPanelProps) {
       )}
 
       <div className="coop-status">{statusText}</div>
+
+      {slowGuests.length > 0 && (
+        <p className="coop-warning" role="alert">
+          {t("coop.poorLinkWarning", { name: slowGuests.map((guest) => guest.name).join(", ") })}
+        </p>
+      )}
 
       <div className="coop-players">
         <span className="coop-label">{t("coop.players")}</span>

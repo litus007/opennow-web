@@ -40,6 +40,16 @@ function createGuestSink(): GuestSink {
 }
 
 /**
+ * The name the host sees. A `?name=` in the link picks one; a test uses it to
+ * tell its guests apart.
+ */
+function guestName(): string {
+  const chosen = new URLSearchParams(window.location.search).get("name")?.trim();
+  if (chosen) return chosen.slice(0, 24);
+  return `Guest ${Math.random().toString(36).slice(2, 5)}`;
+}
+
+/**
  * The page a guest opens from the host's link. It needs no account: it shows
  * the host's screen and sends back the touches of the on-screen gamepad.
  */
@@ -78,7 +88,7 @@ export function CoopGuestApp({ code }: { code: string }) {
     const guest = startCoopGuest({
       code,
       url: coopRelayUrl(),
-      name: `Guest ${Math.random().toString(36).slice(2, 5)}`,
+      name: guestName(),
       onState: setState,
       onQuality: setQuality,
       onStream: (stream) => {

@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 
 import {
   classifyCoopQuality,
+  EMPTY_POOR_TRACKER,
+  trackCoopPoorLink,
   pickCoopStats,
   pickGuestCoopStats,
   readCoopQuality,
@@ -85,6 +87,38 @@ describe("coop link quality", () => {
 
     expect(sample.lossPercent).toBe(0);
     expect(classifyCoopQuality(sample)).toBe("good");
+  });
+
+  it("warns the host only after the link stays bad for a while", () => {
+    const first = trackCoopPoorLink(EMPTY_POOR_TRACKER, "poor", 1_000, 8_000);
+
+    expect(first.warnNow).toBe(false);
+    expect(first.tracker).toEqual({ since: 1_000, warned: false });
+
+    const soon = trackCoopPoorLink(first.tracker, "poor", 5_000, 8_000);
+
+    expect(soon.warnNow).toBe(false);
+    expect(soon.tracker.warned).toBe(false);
+
+    const due = trackCoopPoorLink(soon.tracker, "poor", 9_000, 8_000);
+
+    expect(due.warnNow).toBe(true);
+    expect(due.tracker.warned).toBe(true);
+  });
+
+  it("warns once per bad stretch", () => {
+    const due = trackCoopPoorLink({ since: 1_000, warned: false }, "poor", 9_000, 8_000);
+    const again = trackCoopPoorLink(due.tracker, "poor", 12_000, 8_000);
+
+    expect(again.warnNow).toBe(false);
+    expect(again.tracker.warned).toBe(true);
+  });
+
+  it("clears the warning when the link recovers", () => {
+    const recovered = trackCoopPoorLink({ since: 1_000, warned: true }, "good", 20_000, 8_000);
+
+    expect(recovered.warnNow).toBe(false);
+    expect(recovered.tracker).toEqual(EMPTY_POOR_TRACKER);
   });
 
   it("reports no loss when nothing was sent yet", () => {

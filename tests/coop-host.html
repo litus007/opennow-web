@@ -24,8 +24,9 @@
 
       /**
        * Counters that grow with every report, so loss is a rate and not a total.
-       * Slot 1 keeps a clean link; slot 2 loses one packet in ten. The audio
-       * entries report a terrible link on purpose: the host must ignore them.
+       * A guest called "Slow…" loses one packet in ten; the rest keep a clean
+       * link. The audio entries report a terrible link on purpose: the host must
+       * ignore them.
        */
       function fakeStats(bad) {
         let tick = 0;
@@ -47,9 +48,9 @@
         stream: canvas.captureStream(10),
         url: base,
         name: "Test host",
-        createPeer: ({ slot }) => {
+        createPeer: ({ peer }) => {
           const connection = new RTCPeerConnection({ iceServers: [] });
-          const stats = fakeStats(slot === 2);
+          const stats = fakeStats(/slow/i.test(peer.name));
           connection.getStats = async () => stats();
           return connection;
         },

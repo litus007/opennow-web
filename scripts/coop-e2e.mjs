@@ -231,7 +231,7 @@ async function main() {
       return value && value !== "waiting" ? value : false;
     }, START_TIMEOUT_MS, "the host room code");
 
-    guest = await openPage(browserUrl, `${base}/#coop=${code}`);
+    guest = await openPage(browserUrl, `${base}/?name=Fast#coop=${code}`);
     await waitFor(
       () => guest.cdp.evaluate("Boolean(document.querySelector('.sv-touch'))"),
       GUEST_TIMEOUT_MS,
@@ -281,7 +281,7 @@ async function main() {
 
     // A second guest in the same room, holding a different button, so each pad
     // can be told apart on the host.
-    secondGuest = await openPage(browserUrl, `${base}/#coop=${code}`);
+    secondGuest = await openPage(browserUrl, `${base}/?name=Slow#coop=${code}`);
     await waitFor(
       () => secondGuest.cdp.evaluate("Boolean(document.querySelector('.sv-touch'))"),
       GUEST_TIMEOUT_MS,
@@ -342,6 +342,14 @@ async function main() {
     );
     const firstBadgeText = await guestQualityText(guest);
     const secondBadgeText = await guestQualityText(secondGuest);
+
+    // A link that stays bad long enough must reach the host's screen.
+    const slowGuests = await waitFor(async () => {
+      const list = await host.cdp.evaluate("window.__hostState?.guests ?? []");
+      if (!Array.isArray(list)) return false;
+      const marked = list.filter((entry) => entry.connected && entry.slow);
+      return marked.length > 0 ? marked : false;
+    }, 40_000, "the host to warn about the slow guest");
     const hostState = await host.cdp.evaluate("window.__hostState?.status ?? null");
     // The host reads its own peer connection every few seconds.
     const quality = await waitFor(
@@ -390,11 +398,14 @@ async function main() {
     if (Math.abs(secondPad.axis + 0.5) > 0.05) problems.push(`the second axis arrived as ${secondPad.axis}, not -0.5`);
     const guestIds = guests.map((entry) => entry.id);
     if (new Set(guestIds).size !== 2) problems.push(`the host lists ${JSON.stringify(guestIds)}, not two different guests`);
-    if (qualityBySlot.get(1) !== "good") problems.push(`controller 1 shows ${qualityBySlot.get(1)}, not good`);
-    if (qualityBySlot.get(2) !== "poor") problems.push(`controller 2 shows ${qualityBySlot.get(2)}, not poor`);
+    const qualityByName = new Map(guests.map((entry) => [entry.name, entry.quality]));
+    if (qualityByName.get("Fast") !== "good") problems.push(`guest Fast shows ${qualityByName.get("Fast")}, not good`);
+    if (qualityByName.get("Slow") !== "poor") problems.push(`guest Slow shows ${qualityByName.get("Slow")}, not poor`);
     if (firstBadge !== "poor") problems.push(`the first guest shows \"${firstBadge}\", not a bad link`);
     if (secondBadge !== "good") problems.push(`the second guest shows \"${secondBadge}\", not a good link`);
     if (!firstBadgeText || !secondBadgeText) problems.push("a guest quality line has no text");
+    if (slowGuests.length !== 1) problems.push(`${slowGuests.length} guests are marked slow, not 1`);
+    if (slowGuests[0]?.name !== "Slow") problems.push(`the host warns about ${slowGuests[0]?.name}, not Slow`);
     if (hostState !== "live") problems.push(`the host is ${hostState}, not live`);
     if (!quality) problems.push("the host never reported the link quality of the guest");
     if (hostErrors.length > 0) problems.push(`host errors: ${hostErrors.join(", ")}`);
@@ -409,6 +420,7 @@ async function main() {
       secondPad,
       guests: guests.map((entry) => ({ id: entry.id, name: entry.name, slot: entry.slot, quality: entry.quality })),
       guestBadges: { first: firstBadge, firstText: firstBadgeText, second: secondBadge, secondText: secondBadgeText },
+      slowGuests: slowGuests.map((entry) => ({ name: entry.name, slot: entry.slot, quality: entry.quality, slow: entry.slow })),
       remainingGuest: { id: remaining.id, quality: remainingQuality },
       problems,
     }, null, 2));

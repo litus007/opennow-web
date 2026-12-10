@@ -28,6 +28,7 @@
       "fair": "Connexió fluixa",
       "poor": "Connexió dolenta"
     },
+    "poorLinkWarning": "Connexió dolenta amb {{name}} des de fa una estona. Acosta el dispositiu al router o passa a cable.",
     "joinTitle": "Partida compartida",
     "joinHint": "Esperant l'amfitrió…",
     "startAudio": "Toca per començar",

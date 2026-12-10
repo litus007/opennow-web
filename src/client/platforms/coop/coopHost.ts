@@ -3,8 +3,11 @@ import type { CoopGuestInfo, CoopPadState, CoopServerMessage, CoopSignalData } f
 import { createCoopPads, type CoopPad, type CoopPads } from "./coopPads";
 import {
   classifyCoopQuality,
+  EMPTY_POOR_TRACKER,
   pickCoopStats,
   readCoopQuality,
+  trackCoopPoorLink,
+  type CoopPoorTracker,
   type CoopQuality,
   type CoopRawStats,
   type CoopStatEntry,
@@ -26,6 +29,8 @@ export interface CoopHostGuest extends CoopGuestInfo {
   slot: number;
   /** Link to this guest, from the host's own peer connection. */
   quality?: CoopQuality;
+  /** True when the link stayed bad long enough to warn the host. */
+  slow?: boolean;
 }
 
 export type CoopHostStatus = "connecting" | "waiting" | "live" | "closed" | "error";
@@ -66,6 +71,7 @@ interface GuestPeer {
   applyBitrateCaps: () => void;
   quality?: CoopQuality;
   previousStats?: CoopRawStats;
+  poor: CoopPoorTracker;
 }
 
 function defaultPeer(): RTCPeerConnection {
@@ -123,6 +129,7 @@ export function startCoopHost(options: CoopHostOptions): CoopHost {
         connected: entry.connected,
         slot: entry.slot,
         quality: entry.quality,
+        slow: entry.poor.warned,
       })),
     });
   };
@@ -144,7 +151,9 @@ export function startCoopHost(options: CoopHostOptions): CoopHost {
     const current: CoopRawStats = { ...sent, ...remote };
     const quality = classifyCoopQuality(readCoopQuality(current, entry.previousStats));
     entry.previousStats = current;
-    if (entry.quality !== quality) {
+    const tracked = trackCoopPoorLink(entry.poor, quality, Date.now());
+    entry.poor = tracked.tracker;
+    if (entry.quality !== quality || tracked.warnNow) {
       entry.quality = quality;
       refreshGuests();
     }
@@ -202,7 +211,7 @@ export function startCoopHost(options: CoopHostOptions): CoopHost {
       emit({ status: [...guests.values()].some((guest) => guest.connected) ? "live" : "waiting" });
     };
 
-    guests.set(peer.id, { peer, connection, pad, slot, connected: false, applyBitrateCaps });
+    guests.set(peer.id, { peer, connection, pad, slot, connected: false, applyBitrateCaps, poor: EMPTY_POOR_TRACKER });
     refreshGuests();
     startQualitySampling();
 
@@ -224,6 +233,7 @@ export function startCoopHost(options: CoopHostOptions): CoopHost {
     entry.connection.onicecandidate = null;
     entry.connection.onconnectionstatechange = null;
     entry.previousStats = undefined;
+    entry.poor = EMPTY_POOR_TRACKER;
     try {
       entry.connection.close();
     } catch {

@@ -28,6 +28,7 @@
       "fair": "Link is weak",
       "poor": "Link is bad"
     },
+    "poorLinkWarning": "{{name}} has had a bad link for a while. Move the device closer to the router or use a cable.",
     "joinTitle": "Shared game",
     "joinHint": "Waiting for the host...",
     "startAudio": "Tap to start",

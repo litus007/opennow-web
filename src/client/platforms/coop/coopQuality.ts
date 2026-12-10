@@ -20,6 +20,37 @@ export function classifyCoopQuality(sample: CoopQualitySample): CoopQuality {
   return "good";
 }
 
+/** A link that stays poor for this long is worth telling the host about. */
+export const COOP_POOR_WARNING_MS = 8_000;
+
+export interface CoopPoorTracker {
+  /** When the poor stretch started, or null while the link is fine. */
+  since: number | null;
+  /** True once the warning has been raised for this stretch. */
+  warned: boolean;
+}
+
+export const EMPTY_POOR_TRACKER: CoopPoorTracker = { since: null, warned: false };
+
+/**
+ * Follows one guest's link. One bad sample is normal, so the host is warned
+ * only when the link stays poor for a while. The warning is raised once per
+ * poor stretch, and one good sample clears it.
+ */
+export function trackCoopPoorLink(
+  tracker: CoopPoorTracker,
+  quality: CoopQuality,
+  nowMs: number,
+  warnAfterMs: number = COOP_POOR_WARNING_MS,
+): { tracker: CoopPoorTracker; warnNow: boolean } {
+  if (quality !== "poor") {
+    return { tracker: EMPTY_POOR_TRACKER, warnNow: false };
+  }
+  const since = tracker.since ?? nowMs;
+  const due = nowMs - since >= warnAfterMs;
+  return { tracker: { since, warned: tracker.warned || due }, warnNow: due && !tracker.warned };
+}
+
 /** A short sample of one peer connection, read from `getStats()`. */
 export interface CoopRawStats {
   packetsLost?: number;
