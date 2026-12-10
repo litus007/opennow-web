@@ -243,6 +243,12 @@ async function main() {
     }, PAD_TIMEOUT_MS, "a video frame on the guest").catch(() => 0);
     const badge = await guest.cdp.evaluate("document.querySelector('.coop-pad-badge')?.textContent?.trim() ?? null");
     const hostState = await host.cdp.evaluate("window.__hostState?.status ?? null");
+    // The host reads its own peer connection every few seconds.
+    const quality = await waitFor(
+      () => host.cdp.evaluate("window.__hostState?.guests?.[0]?.quality ?? null"),
+      PAD_TIMEOUT_MS,
+      "the link quality of the guest",
+    ).catch(() => null);
     const hostErrors = await host.cdp.evaluate("window.__hostErrors ?? []");
 
     const problems = [];
@@ -253,12 +259,14 @@ async function main() {
     if (!(guestVideo > 0)) problems.push("the guest never received a video frame");
     if (!badge) problems.push("the guest page did not show the controller badge");
     if (hostState !== "live") problems.push(`the host is ${hostState}, not live`);
+    if (!quality) problems.push("the host never reported the link quality of the guest");
     if (hostErrors.length > 0) problems.push(`host errors: ${hostErrors.join(", ")}`);
 
     console.log(JSON.stringify({
       room: code,
       guestVideoWidth: guestVideo,
       hostState,
+      guestQuality: quality,
       guestBadge: badge,
       pad,
       problems,

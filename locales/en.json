@@ -23,6 +23,11 @@
     "noVideo": "The game has no video yet. Start the stream first.",
     "players": "Players",
     "noGuests": "Nobody has joined yet.",
+    "quality": {
+      "good": "Link is good",
+      "fair": "Link is weak",
+      "poor": "Link is bad"
+    },
     "joinTitle": "Shared game",
     "joinHint": "Waiting for the host...",
     "startAudio": "Tap to start",

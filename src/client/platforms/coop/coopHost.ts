@@ -1,7 +1,11 @@
 import type { CoopGuestInfo, CoopPadState, CoopServerMessage, CoopSignalData } from "@shared/coop";
 
 import { createCoopPads, type CoopPad, type CoopPads } from "./coopPads";
+import { classifyCoopQuality, readCoopQuality, type CoopQuality, type CoopRawStats } from "./coopQuality";
 import { COOP_MAX_AUDIO_BITRATE, COOP_MAX_VIDEO_BITRATE, limitSender } from "./senderLimits";
+
+/** How often the host looks at the link to each guest. */
+const QUALITY_SAMPLE_MS = 3_000;
 
 /**
  * The host side of local co-op. The host keeps the NVIDIA session and its
@@ -11,6 +15,8 @@ import { COOP_MAX_AUDIO_BITRATE, COOP_MAX_VIDEO_BITRATE, limitSender } from "./s
  */
 export interface CoopHostGuest extends CoopGuestInfo {
   connected: boolean;
+  /** Link to this guest, from the host's own peer connection. */
+  quality?: CoopQuality;
 }
 
 export type CoopHostStatus = "connecting" | "waiting" | "live" | "closed" | "error";
@@ -42,6 +48,8 @@ interface GuestPeer {
   slot: number;
   connected: boolean;
   applyBitrateCaps: () => void;
+  quality?: CoopQuality;
+  previousStats?: CoopRawStats;
 }
 
 function defaultPeer(): RTCPeerConnection {
@@ -69,6 +77,7 @@ export function startCoopHost(options: CoopHostOptions): CoopHost {
   let socket: WebSocket | null = null;
   let closed = false;
   const guests = new Map<string, GuestPeer>();
+  let qualityTimer: number | undefined;
 
   const freeSlot = (): number | null => {
     const used = new Set([...guests.values()].map((entry) => entry.slot));
@@ -93,8 +102,59 @@ export function startCoopHost(options: CoopHostOptions): CoopHost {
 
   const refreshGuests = (): void => {
     emit({
-      guests: [...guests.values()].map((entry) => ({ ...entry.peer, connected: entry.connected })),
+      guests: [...guests.values()].map((entry) => ({
+        ...entry.peer,
+        connected: entry.connected,
+        quality: entry.quality,
+      })),
     });
+  };
+
+  /** Reads one report of a connection and keeps the video counters to compare. */
+  const sampleConnection = async (entry: GuestPeer): Promise<void> => {
+    let report: RTCStatsReport;
+    try {
+      report = await entry.connection.getStats();
+    } catch {
+      return;
+    }
+    let sent: CoopRawStats = {};
+    let remote: CoopRawStats = {};
+    report.forEach((item) => {
+      const stat = item as unknown as Record<string, unknown>;
+      if (stat.type === "outbound-rtp" && (stat.kind === "video" || stat.mediaType === "video")) {
+        sent = { packetsSent: stat.packetsSent as number, bytesSent: stat.bytesSent as number, timestamp: stat.timestamp as number };
+      } else if (stat.type === "remote-inbound-rtp") {
+        remote = {
+          packetsLost: stat.packetsLost as number,
+          roundTripTime: stat.roundTripTime as number,
+          timestamp: stat.timestamp as number,
+        };
+      }
+    });
+    const current: CoopRawStats = { ...sent, ...remote };
+    const quality = classifyCoopQuality(readCoopQuality(current, entry.previousStats));
+    entry.previousStats = current;
+    if (entry.quality !== quality) {
+      entry.quality = quality;
+      refreshGuests();
+    }
+  };
+
+  const startQualitySampling = (): void => {
+    if (qualityTimer !== undefined) return;
+    qualityTimer = window.setInterval(() => {
+      for (const entry of guests.values()) {
+        if (!entry.connected) continue;
+        void sampleConnection(entry);
+      }
+    }, QUALITY_SAMPLE_MS);
+  };
+
+  const stopQualitySampling = (): void => {
+    if (qualityTimer === undefined) return;
+    window.clearInterval(qualityTimer);
+    qualityTimer = undefined;
   };
 
   const attachGuest = (peer: CoopGuestInfo): void => {
@@ -135,6 +195,7 @@ export function startCoopHost(options: CoopHostOptions): CoopHost {
 
     guests.set(peer.id, { peer, connection, pad, slot, connected: false, applyBitrateCaps });
     refreshGuests();
+    startQualitySampling();
 
     void (async () => {
       const offer = await connection.createOffer();
@@ -153,13 +214,17 @@ export function startCoopHost(options: CoopHostOptions): CoopHost {
     entry.pad?.setActive(false);
     entry.connection.onicecandidate = null;
     entry.connection.onconnectionstatechange = null;
+    entry.previousStats = undefined;
     try {
       entry.connection.close();
     } catch {
       // Already closed.
     }
     guests.delete(peerId);
-    if (guests.size === 0) emit({ status: "waiting" });
+    if (guests.size === 0) {
+      stopQualitySampling();
+      emit({ status: "waiting" });
+    }
     refreshGuests();
   };
 
@@ -220,6 +285,7 @@ export function startCoopHost(options: CoopHostOptions): CoopHost {
       if (closed) return;
       closed = true;
       send({ t: "leave" });
+      stopQualitySampling();
       for (const guest of [...guests.keys()]) detachGuest(guest);
       pads.dispose();
       try {

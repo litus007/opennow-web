@@ -11680,6 +11680,34 @@ html[data-streaming="true"] .mascot-corner { display: none; }
   color: var(--accent);
 }
 
+.coop-quality {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: 6px;
+  font-size: 10px;
+  color: var(--ink-muted);
+}
+
+.coop-quality i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.coop-quality.is-good {
+  color: #34d399;
+}
+
+.coop-quality.is-fair {
+  color: #fbbf24;
+}
+
+.coop-quality.is-poor {
+  color: #f87171;
+}
+
 .coop-guest {
   position: fixed;
   inset: 0;

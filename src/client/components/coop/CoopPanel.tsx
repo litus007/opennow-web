@@ -108,6 +108,16 @@ export function CoopPanel({ getStream, onClose }: CoopPanelProps) {
           state.guests.map((guest) => (
             <span key={guest.id} className={`coop-player ${guest.connected ? "is-live" : ""}`}>
               {guest.name}
+              {guest.connected && guest.quality && (
+                <span
+                  className={`coop-quality is-${guest.quality}`}
+                  title={t(`coop.quality.${guest.quality}`)}
+                  aria-label={t(`coop.quality.${guest.quality}`)}
+                >
+                  <i aria-hidden="true" />
+                  {t(`coop.quality.${guest.quality}`)}
+                </span>
+              )}
             </span>
           ))
         )}

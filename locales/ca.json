@@ -23,6 +23,11 @@
     "noVideo": "Encara no hi ha vídeo de la partida. Engega la sessió primer.",
     "players": "Jugadors",
     "noGuests": "Encara no s'ha unit ningú.",
+    "quality": {
+      "good": "Connexió bona",
+      "fair": "Connexió fluixa",
+      "poor": "Connexió dolenta"
+    },
     "joinTitle": "Partida compartida",
     "joinHint": "Esperant l'amfitrió…",
     "startAudio": "Toca per començar",
