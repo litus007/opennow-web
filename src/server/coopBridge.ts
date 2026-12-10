@@ -3,15 +3,23 @@ import type { IncomingMessage, Server as HttpServer } from "node:http";
 import type { Duplex } from "node:stream";
 import { WebSocket, WebSocketServer } from "ws";
 
-import type { CoopClientMessage, CoopServerMessage } from "@shared/coop";
+import type { CoopClientMessage, CoopErrorCode, CoopServerMessage } from "@shared/coop";
+import { createCounter, createWindowLimiter, forwardedClientIp } from "./coopLimits";
 import { CoopRooms, normalizeCoopCode, type CoopPeer } from "./coopRooms";
 
 /**
  * A small relay for local co-op. It carries only the WebRTC handshake and the
  * room bookkeeping; the video and the controller input go between the two
  * browsers on the same network. Guests have no NVIDIA account, so this endpoint
- * does not ask for a session cookie.
+ * does not ask for a session cookie. The limits below keep it small: a short
+ * room code must not be free to guess, and one machine must not fill the relay.
  */
+const ROOM_LIMIT_PER_IP = 3;
+const SOCKET_LIMIT_PER_IP = 8;
+const JOIN_LIMIT_PER_MINUTE = 10;
+const JOIN_LIMIT_PER_HOUR = 40;
+const SIGNAL_LIMIT_PER_10_SECONDS = 120;
+
 function originAllowed(request: IncomingMessage): boolean {
   const origin = request.headers.origin;
   if (!origin) return process.env.NODE_ENV !== "production";
@@ -33,7 +41,11 @@ function cleanName(raw: string | null): string {
 
 export function attachCoopBridge(server: HttpServer): void {
   const wss = new WebSocketServer({ noServer: true, maxPayload: 256 * 1024 });
-  const rooms = new CoopRooms();
+  const rooms = new CoopRooms({ maxRoomsPerIp: ROOM_LIMIT_PER_IP });
+  const socketsPerIp = createCounter(SOCKET_LIMIT_PER_IP);
+  const joinsPerMinute = createWindowLimiter({ limit: JOIN_LIMIT_PER_MINUTE, windowMs: 60_000 });
+  const joinsPerHour = createWindowLimiter({ limit: JOIN_LIMIT_PER_HOUR, windowMs: 60 * 60 * 1000 });
+  const signalsPerSocket = createWindowLimiter({ limit: SIGNAL_LIMIT_PER_10_SECONDS, windowMs: 10_000 });
 
   server.on("upgrade", (request, socket: Duplex, head) => {
     const url = new URL(request.url ?? "/", `http://${request.headers.host ?? "localhost"}`);
@@ -49,8 +61,28 @@ export function attachCoopBridge(server: HttpServer): void {
     const url = new URL(request.url ?? "/", `http://${request.headers.host ?? "localhost"}`);
     const role = url.searchParams.get("role");
     const id = randomUUID();
+    const ip = forwardedClientIp(request.headers, request.socket.remoteAddress);
+
+    const refuse = (message: string, code: CoopErrorCode): void => {
+      if (socket.readyState === WebSocket.OPEN) {
+        socket.send(JSON.stringify({ t: "error", message, code }));
+      }
+      sendThenClose(socket, 4429, "Limit reached");
+    };
+
+    if (!socketsPerIp.add(ip)) {
+      refuse("Too many open connections from this address. Close a tab and try again.", "rate-limited");
+      return;
+    }
+
+    if (!joinsPerMinute.allow(ip) || !joinsPerHour.allow(ip)) {
+      socketsPerIp.remove(ip);
+      refuse("Too many attempts from this address. Wait a minute and try again.", "rate-limited");
+      return;
+    }
 
     if (role !== "host" && role !== "guest") {
+      socketsPerIp.remove(ip);
       socket.close(4400, "Unknown role");
       return;
     }
@@ -59,6 +91,7 @@ export function attachCoopBridge(server: HttpServer): void {
       id,
       role,
       name: cleanName(url.searchParams.get("name")),
+      ip,
       send(message: CoopServerMessage) {
         if (socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify(message));
       },
@@ -67,8 +100,12 @@ export function attachCoopBridge(server: HttpServer): void {
     if (role === "host") {
       const created = rooms.createRoom(peer);
       if (!created.ok) {
-        peer.send({ t: "error", message: "No room is free right now. Try again in a moment.", code: "no-room" });
-        sendThenClose(socket, 4503, "No room available");
+        socketsPerIp.remove(ip);
+        if (created.reason === "too-many") {
+          refuse("This address already has three rooms open. Close one first.", "rate-limited");
+          return;
+        }
+        refuse("No room is free right now. Try again in a moment.", "no-room");
         return;
       }
       peer.send({ t: "joined", room: created.room, selfId: id, hostId: id, role: "host", guests: [] });
@@ -76,12 +113,13 @@ export function attachCoopBridge(server: HttpServer): void {
     } else {
       const code = normalizeCoopCode(url.searchParams.get("room"));
       if (!code) {
-        peer.send({ t: "error", message: "The code has five characters.", code: "bad-code" });
-        sendThenClose(socket, 4400, "Bad code");
+        socketsPerIp.remove(ip);
+        refuse("The code has five characters.", "bad-code");
         return;
       }
       const joined = rooms.joinGuest(code, peer);
       if (!joined.ok) {
+        socketsPerIp.remove(ip);
         peer.send({
           t: "error",
           message: joined.reason === "full"
@@ -94,8 +132,8 @@ export function attachCoopBridge(server: HttpServer): void {
       }
       const hostId = rooms.hostIdOf(joined.room);
       if (!hostId) {
-        peer.send({ t: "error", message: "The host left the room.", code: "host-gone" });
-        sendThenClose(socket, 4404, "Host gone");
+        socketsPerIp.remove(ip);
+        refuse("The host left the room.", "host-gone");
         return;
       }
       peer.send({
@@ -117,6 +155,11 @@ export function attachCoopBridge(server: HttpServer): void {
         return;
       }
       if (message.t === "signal" && typeof message.to === "string" && message.data) {
+        if (!signalsPerSocket.allow(id)) {
+          socketsPerIp.remove(ip);
+          refuse("Too many messages from this tab.", "rate-limited");
+          return;
+        }
         rooms.route(id, message.to, message.data);
       } else if (message.t === "leave") {
         rooms.leave(id);
@@ -124,8 +167,9 @@ export function attachCoopBridge(server: HttpServer): void {
       }
     });
 
-    socket.on("close", () => {
+    socket.once("close", () => {
       rooms.leave(id);
+      socketsPerIp.remove(ip);
     });
   });
 

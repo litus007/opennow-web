@@ -5,6 +5,8 @@ export interface CoopPeer {
   id: string;
   role: CoopRole;
   name: string;
+  /** Address of the visitor, so one machine cannot open every room. */
+  ip?: string;
   send(message: CoopServerMessage): void;
 }
 
@@ -20,6 +22,7 @@ const CODE_LENGTH = 5;
 const DEFAULT_MAX_GUESTS = 3;
 const DEFAULT_TTL_MS = 4 * 60 * 60 * 1000;
 const DEFAULT_MAX_ROOMS = 500;
+const DEFAULT_MAX_ROOMS_PER_IP = 3;
 
 export function normalizeCoopCode(raw: string | null | undefined): string | null {
   const code = (raw ?? "").trim().toUpperCase().replace(/[^A-Z0-9]/g, "");
@@ -42,7 +45,7 @@ export function generateCoopCode(random: () => number = Math.random): string {
 
 export type CoopJoinResult =
   | { ok: true; room: string }
-  | { ok: false; reason: "not-found" | "full" | "invalid" | "unavailable" };
+  | { ok: false; reason: "not-found" | "full" | "invalid" | "unavailable" | "too-many" };
 
 export interface CoopRoomsOptions {
   newCode?: () => string;
@@ -50,6 +53,7 @@ export interface CoopRoomsOptions {
   maxGuests?: number;
   ttlMs?: number;
   maxRooms?: number;
+  maxRoomsPerIp?: number;
 }
 
 /**
@@ -64,6 +68,7 @@ export class CoopRooms {
   private readonly maxGuests: number;
   private readonly ttlMs: number;
   private readonly maxRooms: number;
+  private readonly maxRoomsPerIp: number;
 
   constructor(options: CoopRoomsOptions = {}) {
     this.newCode = options.newCode ?? (() => generateCoopCode());
@@ -71,6 +76,7 @@ export class CoopRooms {
     this.maxGuests = options.maxGuests ?? DEFAULT_MAX_GUESTS;
     this.ttlMs = options.ttlMs ?? DEFAULT_TTL_MS;
     this.maxRooms = options.maxRooms ?? DEFAULT_MAX_ROOMS;
+    this.maxRoomsPerIp = options.maxRoomsPerIp ?? DEFAULT_MAX_ROOMS_PER_IP;
   }
 
   get roomCount(): number {
@@ -80,6 +86,14 @@ export class CoopRooms {
   createRoom(host: CoopPeer): CoopJoinResult {
     this.sweep();
     if (this.rooms.size >= this.maxRooms) return { ok: false, reason: "unavailable" };
+    const ip = host.ip?.trim();
+    if (ip) {
+      let sameAddress = 0;
+      for (const room of this.rooms.values()) {
+        if (room.host.ip === ip) sameAddress += 1;
+      }
+      if (sameAddress >= this.maxRoomsPerIp) return { ok: false, reason: "too-many" };
+    }
     let code = this.newCode();
     let attempts = 0;
     while (this.rooms.has(code) && attempts < 20) {

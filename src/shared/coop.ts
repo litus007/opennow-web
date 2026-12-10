@@ -22,7 +22,13 @@ export type CoopClientMessage =
   | { t: "leave" };
 
 /** Why a join failed; the page turns it into its own language. */
-export type CoopErrorCode = "room-not-found" | "room-full" | "bad-code" | "no-room" | "host-gone";
+export type CoopErrorCode =
+  | "room-not-found"
+  | "room-full"
+  | "bad-code"
+  | "no-room"
+  | "host-gone"
+  | "rate-limited";
 
 export type CoopServerMessage =
   | { t: "joined"; room: string; selfId: string; hostId: string; role: CoopRole; guests: CoopGuestInfo[] }

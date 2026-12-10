@@ -119,6 +119,33 @@ describe("coop rooms", () => {
     expect(rooms.roomOf("guest")).toBeNull();
   });
 
+  it("caps the rooms one address can open", () => {
+    const rooms = new CoopRooms({ maxRoomsPerIp: 2 });
+    const first = peer("h1", "host");
+    const second = peer("h2", "host");
+    const third = peer("h3", "host");
+    for (const host of [first, second, third]) host.ip = "203.0.113.9";
+
+    expect(rooms.createRoom(first).ok).toBe(true);
+    expect(rooms.createRoom(second).ok).toBe(true);
+    expect(rooms.createRoom(third)).toEqual({ ok: false, reason: "too-many" });
+
+    const other = peer("h4", "host");
+    other.ip = "198.51.100.4";
+    expect(rooms.createRoom(other).ok).toBe(true);
+  });
+
+  it("does not count the address of a guest as a host limit", () => {
+    const rooms = new CoopRooms({ newCode: fixedCode("ABCDE"), maxRoomsPerIp: 1 });
+    const host = peer("host", "host");
+    host.ip = "203.0.113.9";
+    rooms.createRoom(host);
+    const guest = peer("guest");
+    guest.ip = "203.0.113.9";
+
+    expect(rooms.joinGuest("ABCDE", guest).ok).toBe(true);
+  });
+
   it("drops a room that outlived the stream", () => {
     let now = 1_000;
     const rooms = new CoopRooms({ newCode: fixedCode("ABCDE"), now: () => now, ttlMs: 5_000 });

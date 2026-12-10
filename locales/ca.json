@@ -17,7 +17,8 @@
       "room-full": "La partida és plena: l'amfitrió i tres convidats.",
       "bad-code": "El codi té cinc caràcters.",
       "no-room": "El servidor no té cap sala lliure ara. Torna-ho a provar.",
-      "host-gone": "L'amfitrió ha tancat la partida."
+      "host-gone": "L'amfitrió ha tancat la partida.",
+      "rate-limited": "Massa intents des d'aquesta xarxa. Espera un minut i torna-ho a provar."
     },
     "noVideo": "Encara no hi ha vídeo de la partida. Engega la sessió primer.",
     "players": "Jugadors",

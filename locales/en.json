@@ -17,7 +17,8 @@
       "room-full": "This game is full: the host and three guests.",
       "bad-code": "The code has five characters.",
       "no-room": "The server has no free room now. Try again.",
-      "host-gone": "The host closed the game."
+      "host-gone": "The host closed the game.",
+      "rate-limited": "Too many attempts from this network. Wait a minute and try again."
     },
     "noVideo": "The game has no video yet. Start the stream first.",
     "players": "Players",

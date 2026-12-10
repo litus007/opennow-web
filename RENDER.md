@@ -286,5 +286,9 @@ directament del navegador de l'amfitrió, sense compte de NVIDIA.
   només candidats de la mateixa xarxa (`iceServers: []`), així que no depèn de
   cap servidor STUN extern.
 - Un desplegament nou tanca les sales obertes: el handshake torna a començar.
+- Límits per adreça IP: 3 sales obertes alhora, 8 connexions obertes, 10 intents
+  d'entrada per minut i 40 per hora, i 120 missatges cada 10 segons per socket.
+  L'adreça surt de `X-Forwarded-For` (Render hi posa el visitant). Les sales
+  també caduquen en 4 hores, i el total queda en 500 sales.
 - Si el navegador convidat no resol els noms `.local` (mDNS) o és en una altra
   xarxa, la connexió directa falla. La pantalla del convidat ho diu.
