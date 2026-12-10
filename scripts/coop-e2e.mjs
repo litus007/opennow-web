@@ -185,6 +185,7 @@ async function main() {
 
   let host;
   let guest;
+  let secondGuest;
   try {
     await waitFor(async () => (await fetch(`${base}/api/health`)).ok, START_TIMEOUT_MS, "the server");
     await waitFor(() => browserUrl || false, START_TIMEOUT_MS, "the browser");
@@ -242,6 +243,46 @@ async function main() {
       return false;
     }, PAD_TIMEOUT_MS, "a video frame on the guest").catch(() => 0);
     const badge = await guest.cdp.evaluate("document.querySelector('.coop-pad-badge')?.textContent?.trim() ?? null");
+
+    // A second guest in the same room, holding a different button, so each pad
+    // can be told apart on the host.
+    secondGuest = await openPage(browserUrl, `${base}/#coop=${code}`);
+    await waitFor(
+      () => secondGuest.cdp.evaluate("Boolean(document.querySelector('.sv-touch'))"),
+      GUEST_TIMEOUT_MS,
+      "the second guest to see the stream",
+    );
+    await secondGuest.cdp.evaluate(`(() => {
+      const pad = {
+        id: "Simulated Controller 2 (STANDARD GAMEPAD)",
+        index: 1,
+        connected: true,
+        mapping: "standard",
+        timestamp: 0,
+        axes: [-0.5, 0, 0, 0],
+        buttons: Array.from({ length: 17 }, () => ({ pressed: false, touched: false, value: 0 })),
+      };
+      pad.buttons[1] = { pressed: true, touched: true, value: 1 };
+      navigator.getGamepads = () => [pad];
+      return true;
+    })()`);
+    const secondPad = await waitFor(async () => {
+      const found = await host.cdp.evaluate(`(() => {
+        const pads = [...navigator.getGamepads()].filter((candidate) => candidate && candidate.id.includes("co-op"));
+        const pad = pads.find((candidate) => candidate.buttons[1]?.pressed === true);
+        if (!pad) return null;
+        return { index: pad.index, axis: pad.axes[0], pads: pads.length };
+      })()`);
+      return found ?? false;
+    }, PAD_TIMEOUT_MS, "the second guest's button to reach the host");
+
+    // Each guest has its own connection, so each one brings its own reading.
+    const guests = await waitFor(async () => {
+      const list = await host.cdp.evaluate("window.__hostState?.guests ?? []");
+      const ready = Array.isArray(list) && list.length === 2
+        && list.every((entry) => entry.connected && entry.quality);
+      return ready ? list : false;
+    }, PAD_TIMEOUT_MS, "two guests with a link quality of their own");
     const hostState = await host.cdp.evaluate("window.__hostState?.status ?? null");
     // The host reads its own peer connection every few seconds.
     const quality = await waitFor(
@@ -251,13 +292,36 @@ async function main() {
     ).catch(() => null);
     const hostErrors = await host.cdp.evaluate("window.__hostErrors ?? []");
 
+    // The first guest leaves: the reading that stays must belong to the other
+    // connection, not to the one that is gone.
+    const firstGuestId = guests[0].id;
+    await closePage(guest);
+    guest = null;
+    const remaining = await waitFor(async () => {
+      const list = await host.cdp.evaluate("window.__hostState?.guests ?? []");
+      return Array.isArray(list) && list.length === 1 ? list[0] : false;
+    }, PAD_TIMEOUT_MS, "the host to drop the first guest");
+    const remainingQuality = await waitFor(
+      () => host.cdp.evaluate("window.__hostState?.guests?.[0]?.quality ?? null"),
+      PAD_TIMEOUT_MS,
+      "the remaining guest to keep a link quality",
+    ).catch(() => null);
+
     const problems = [];
+    if (remaining.id === firstGuestId) problems.push("the host dropped the second guest, not the first");
+    if (!remainingQuality) problems.push("the remaining guest lost its link quality");
     // A guest gets one of the free slots after the host's own pad (slot 0). A
     // rejoin can land on another slot, so any of 1 to 3 is correct.
     if (!(pad.index >= 1 && pad.index <= 3)) problems.push(`the guest pad is controller ${pad.index}, outside 1 to 3`);
     if (Math.abs(pad.axis - 0.75) > 0.05) problems.push(`the axis arrived as ${pad.axis}, not 0.75`);
     if (!(guestVideo > 0)) problems.push("the guest never received a video frame");
     if (!badge) problems.push("the guest page did not show the controller badge");
+    if (secondPad.pads !== 2) problems.push(`the host sees ${secondPad.pads} guest pads, not 2`);
+    if (secondPad.index === pad.index) problems.push(`both guests landed on controller ${pad.index}`);
+    if (!(secondPad.index >= 1 && secondPad.index <= 3)) problems.push(`the second guest pad is controller ${secondPad.index}, outside 1 to 3`);
+    if (Math.abs(secondPad.axis + 0.5) > 0.05) problems.push(`the second axis arrived as ${secondPad.axis}, not -0.5`);
+    const guestIds = guests.map((entry) => entry.id);
+    if (new Set(guestIds).size !== 2) problems.push(`the host lists ${JSON.stringify(guestIds)}, not two different guests`);
     if (hostState !== "live") problems.push(`the host is ${hostState}, not live`);
     if (!quality) problems.push("the host never reported the link quality of the guest");
     if (hostErrors.length > 0) problems.push(`host errors: ${hostErrors.join(", ")}`);
@@ -269,6 +333,9 @@ async function main() {
       guestQuality: quality,
       guestBadge: badge,
       pad,
+      secondPad,
+      guests: guests.map((entry) => ({ id: entry.id, name: entry.name, quality: entry.quality })),
+      remainingGuest: { id: remaining.id, quality: remainingQuality },
       problems,
     }, null, 2));
 
@@ -285,6 +352,7 @@ async function main() {
   } finally {
     if (host) await closePage(host);
     if (guest) await closePage(guest);
+    if (secondGuest) await closePage(secondGuest);
     await cleanup();
   }
 }
