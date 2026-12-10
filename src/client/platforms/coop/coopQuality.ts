@@ -20,6 +20,16 @@ export function classifyCoopQuality(sample: CoopQualitySample): CoopQuality {
   return "good";
 }
 
+/**
+ * The host's own link, from the stream it receives. Nothing is known until the
+ * first numbers arrive, and a silent report is not a good link.
+ */
+export function coopQualityFromStream(stats: { rttMs: number; packetLossPercent: number }): CoopQuality | null {
+  if (!Number.isFinite(stats.rttMs) || !Number.isFinite(stats.packetLossPercent)) return null;
+  if (stats.rttMs <= 0 && stats.packetLossPercent <= 0) return null;
+  return classifyCoopQuality({ lossPercent: stats.packetLossPercent, rttMs: stats.rttMs });
+}
+
 /** A link that stays poor for this long is worth telling the host about. */
 export const COOP_POOR_WARNING_MS = 8_000;
 

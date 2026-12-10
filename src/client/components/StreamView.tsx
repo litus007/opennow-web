@@ -2279,6 +2279,7 @@ export function StreamView({
       {showCoop && (
         <CoopPanel
           getStream={() => (localVideoRef.current?.srcObject instanceof MediaStream ? localVideoRef.current.srcObject : null)}
+          diagnosticsStore={diagnosticsStore}
           onClose={() => setShowCoop(false)}
         />
       )}

@@ -2,11 +2,16 @@ import { useEffect, useRef, useState } from "react";
 import { Check, Copy, Users, X } from "lucide-react";
 
 import { startCoopHost, type CoopHostState } from "../../platforms/coop/coopHost";
+import { coopQualityFromStream } from "../../platforms/coop/coopQuality";
+import type { StreamDiagnosticsStore } from "../../utils/streamDiagnosticsStore";
+import { useStreamDiagnosticsSelector } from "../../utils/streamDiagnosticsStore";
 import { useTranslation } from "../../i18n";
 
 interface CoopPanelProps {
   /** The host's own game video; taken once, when the panel opens. */
   getStream: () => MediaStream | null;
+  /** Numbers of the host's own stream: its link to the game server. */
+  diagnosticsStore: StreamDiagnosticsStore;
   onClose: () => void;
 }
 
@@ -21,8 +26,14 @@ export function coopGuestLink(code: string): string {
   return `${window.location.origin}${window.location.pathname}#coop=${code}`;
 }
 
-export function CoopPanel({ getStream, onClose }: CoopPanelProps) {
+export function CoopPanel({ getStream, diagnosticsStore, onClose }: CoopPanelProps) {
   const { t } = useTranslation();
+  const hostLink = useStreamDiagnosticsSelector(
+    diagnosticsStore,
+    (stats) => ({ rttMs: stats.rttMs, packetLossPercent: stats.packetLossPercent }),
+    (previous, next) => previous.rttMs === next.rttMs && previous.packetLossPercent === next.packetLossPercent,
+  );
+  const hostQuality = coopQualityFromStream(hostLink);
   const [stream] = useState<MediaStream | null>(() => getStream());
   const [state, setState] = useState<CoopHostState>({ status: "connecting", code: null, guests: [] });
   const [copied, setCopied] = useState(false);
@@ -100,6 +111,18 @@ export function CoopPanel({ getStream, onClose }: CoopPanelProps) {
       )}
 
       <div className="coop-status">{statusText}</div>
+
+      <div className="coop-own-link">
+        <span className="coop-label">{t("coop.yourLink")}</span>
+        {hostQuality ? (
+          <span className={`coop-quality is-${hostQuality}`} title={t(`coop.quality.${hostQuality}`)}>
+            <i aria-hidden="true" />
+            {t(`coop.quality.${hostQuality}`)}
+          </span>
+        ) : (
+          <span className="coop-hint">{t("coop.yourLinkUnknown")}</span>
+        )}
+      </div>
 
       {slowGuests.length > 0 && (
         <p className="coop-warning" role="alert">

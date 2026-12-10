@@ -29,6 +29,8 @@
       "poor": "Connexió dolenta"
     },
     "poorLinkWarning": "Connexió dolenta amb {{name}} des de fa una estona. Acosta el dispositiu al router o passa a cable.",
+    "yourLink": "La teva connexió",
+    "yourLinkUnknown": "Encara sense dades",
     "joinTitle": "Partida compartida",
     "joinHint": "Esperant l'amfitrió…",
     "startAudio": "Toca per començar",

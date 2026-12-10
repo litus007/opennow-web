@@ -11680,6 +11680,14 @@ html[data-streaming="true"] .mascot-corner { display: none; }
   color: var(--accent);
 }
 
+.coop-own-link {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  color: var(--ink-muted);
+}
+
 .coop-warning {
   margin: 0;
   padding: 6px 8px;
