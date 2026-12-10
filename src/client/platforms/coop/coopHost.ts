@@ -22,6 +22,8 @@ const QUALITY_SAMPLE_MS = 3_000;
  */
 export interface CoopHostGuest extends CoopGuestInfo {
   connected: boolean;
+  /** Controller slot of the guest: 1 to 3. */
+  slot: number;
   /** Link to this guest, from the host's own peer connection. */
   quality?: CoopQuality;
 }
@@ -35,12 +37,19 @@ export interface CoopHostState {
   message?: string;
 }
 
+export interface CoopPeerContext {
+  peer: CoopGuestInfo;
+  /** Controller slot the guest took: 1 to 3. */
+  slot: number;
+}
+
 export interface CoopHostOptions {
   stream: MediaStream;
   url: string;
   name?: string;
   onState?: (state: CoopHostState) => void;
-  createPeer?: () => RTCPeerConnection;
+  /** A test can hand back its own peer, with its own `getStats`. */
+  createPeer?: (context: CoopPeerContext) => RTCPeerConnection;
   createSocket?: (url: string) => WebSocket;
 }
 
@@ -76,7 +85,7 @@ function safeParse(raw: unknown): CoopPadState | null {
 }
 
 export function startCoopHost(options: CoopHostOptions): CoopHost {
-  const createPeer = options.createPeer ?? defaultPeer;
+  const createPeer = options.createPeer ?? (() => defaultPeer());
   const createSocket = options.createSocket ?? ((url: string) => new WebSocket(url));
   const pads: CoopPads = createCoopPads();
 
@@ -112,6 +121,7 @@ export function startCoopHost(options: CoopHostOptions): CoopHost {
       guests: [...guests.values()].map((entry) => ({
         ...entry.peer,
         connected: entry.connected,
+        slot: entry.slot,
         quality: entry.quality,
       })),
     });
@@ -160,7 +170,7 @@ export function startCoopHost(options: CoopHostOptions): CoopHost {
     if (guests.has(peer.id)) return;
     const slot = freeSlot();
     if (slot === null) return;
-    const connection = createPeer();
+    const connection = createPeer({ peer, slot });
     const pad = pads.padFor(slot);
     pad?.setActive(true);
 

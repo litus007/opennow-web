@@ -22,10 +22,37 @@
       window.__hostErrors = [];
       window.__hostState = null;
 
+      /**
+       * Counters that grow with every report, so loss is a rate and not a total.
+       * Slot 1 keeps a clean link; slot 2 loses one packet in ten. The audio
+       * entries report a terrible link on purpose: the host must ignore them.
+       */
+      function fakeStats(bad) {
+        let tick = 0;
+        return () => {
+          tick += 1;
+          const packetsSent = 100 * tick;
+          const packetsLost = bad ? 10 * tick : 0;
+          const entries = [
+            { id: "O-A", type: "outbound-rtp", kind: "audio", packetsSent, bytesSent: 5_000 * tick },
+            { id: "O-V", type: "outbound-rtp", kind: "video", packetsSent, bytesSent: 90_000 * tick },
+            { id: "R-A", type: "remote-inbound-rtp", localId: "O-A", packetsLost: 10 * tick, roundTripTime: 0.4 },
+            { id: "R-V", type: "remote-inbound-rtp", localId: "O-V", packetsLost, roundTripTime: bad ? 0.4 : 0.02 },
+          ];
+          return { forEach: (callback) => entries.forEach((entry) => callback(entry)) };
+        };
+      }
+
       startCoopHost({
         stream: canvas.captureStream(10),
         url: base,
         name: "Test host",
+        createPeer: ({ slot }) => {
+          const connection = new RTCPeerConnection({ iceServers: [] });
+          const stats = fakeStats(slot === 2);
+          connection.getStats = async () => stats();
+          return connection;
+        },
         onState: (state) => {
           window.__hostState = state;
           if (state.code) document.getElementById("code").textContent = state.code;

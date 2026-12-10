@@ -276,13 +276,17 @@ async function main() {
       return found ?? false;
     }, PAD_TIMEOUT_MS, "the second guest's button to reach the host");
 
-    // Each guest has its own connection, so each one brings its own reading.
+    // The test host gives slot 1 a clean report and slot 2 a lossy one, so the
+    // two readings must differ. One shared reading would show the same value.
     const guests = await waitFor(async () => {
       const list = await host.cdp.evaluate("window.__hostState?.guests ?? []");
       const ready = Array.isArray(list) && list.length === 2
-        && list.every((entry) => entry.connected && entry.quality);
+        && list.every((entry) => entry.connected && entry.quality)
+        && new Set(list.map((entry) => entry.quality)).size === 2;
       return ready ? list : false;
-    }, PAD_TIMEOUT_MS, "two guests with a link quality of their own");
+    }, PAD_TIMEOUT_MS, "one good link and one bad link");
+    const qualityBySlot = new Map(guests.map((entry) => [entry.slot, entry.quality]));
+    const qualityByGuest = new Map(guests.map((entry) => [entry.id, entry.quality]));
     const hostState = await host.cdp.evaluate("window.__hostState?.status ?? null");
     // The host reads its own peer connection every few seconds.
     const quality = await waitFor(
@@ -310,6 +314,11 @@ async function main() {
     const problems = [];
     if (remaining.id === firstGuestId) problems.push("the host dropped the second guest, not the first");
     if (!remainingQuality) problems.push("the remaining guest lost its link quality");
+    if (remainingQuality !== qualityByGuest.get(remaining.id)) {
+      problems.push(
+        `the remaining guest shows ${remainingQuality}, not the ${qualityByGuest.get(remaining.id)} it had`,
+      );
+    }
     // A guest gets one of the free slots after the host's own pad (slot 0). A
     // rejoin can land on another slot, so any of 1 to 3 is correct.
     if (!(pad.index >= 1 && pad.index <= 3)) problems.push(`the guest pad is controller ${pad.index}, outside 1 to 3`);
@@ -322,6 +331,8 @@ async function main() {
     if (Math.abs(secondPad.axis + 0.5) > 0.05) problems.push(`the second axis arrived as ${secondPad.axis}, not -0.5`);
     const guestIds = guests.map((entry) => entry.id);
     if (new Set(guestIds).size !== 2) problems.push(`the host lists ${JSON.stringify(guestIds)}, not two different guests`);
+    if (qualityBySlot.get(1) !== "good") problems.push(`controller 1 shows ${qualityBySlot.get(1)}, not good`);
+    if (qualityBySlot.get(2) !== "poor") problems.push(`controller 2 shows ${qualityBySlot.get(2)}, not poor`);
     if (hostState !== "live") problems.push(`the host is ${hostState}, not live`);
     if (!quality) problems.push("the host never reported the link quality of the guest");
     if (hostErrors.length > 0) problems.push(`host errors: ${hostErrors.join(", ")}`);
@@ -334,7 +345,7 @@ async function main() {
       guestBadge: badge,
       pad,
       secondPad,
-      guests: guests.map((entry) => ({ id: entry.id, name: entry.name, quality: entry.quality })),
+      guests: guests.map((entry) => ({ id: entry.id, name: entry.name, slot: entry.slot, quality: entry.quality })),
       remainingGuest: { id: remaining.id, quality: remainingQuality },
       problems,
     }, null, 2));
