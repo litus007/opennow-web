@@ -5,6 +5,7 @@ import express from "express";
 
 import { alerts } from "./alerts";
 import { registerApi } from "./api";
+import { apiRateLimitFromEnv, createApiRateLimit } from "./apiRateLimit";
 import { errorPayload, httpStatusForError } from "./errorHandler";
 import { attachCoopBridge } from "./coopBridge";
 import { attachSignalingBridge } from "./signalingBridge";
@@ -18,6 +19,8 @@ const port = Number(process.env.PORT ?? 3000);
 
 app.disable("x-powered-by");
 app.use(express.json({ limit: "1mb" }));
+// Before the session store: a flood must not reach the database or NVIDIA.
+app.use("/api", createApiRateLimit(apiRateLimitFromEnv()));
 app.use("/api", cookieSessionMiddleware);
 app.use((request, response, next) => {
   response.setHeader("Referrer-Policy", "same-origin");

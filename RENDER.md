@@ -297,3 +297,25 @@ directament del navegador de l'amfitrió, sense compte de NVIDIA.
 - Les sales també caduquen en 4 hores, i el total queda en 500 sales.
 - Si el navegador convidat no resol els noms `.local` (mDNS) o és en una altra
   xarxa, la connexió directa falla. La pantalla del convidat ho diu.
+
+## 9. Límit de peticions a `/api`
+
+Cada adreça IP té un pressupost de peticions per minut. Quan el gasta, el
+servidor respon `429` amb `Retry-After` i el client ha d'esperar. Es compta
+abans de tocar el magatzem de sessions i NVIDIA.
+
+| Variable | Per defecte | Què limita |
+| --- | --- | --- |
+| `LITSNOW_API_RATE_LIMIT` | `120` | Totes les peticions a `/api` per minut i adreça. `0` ho atura tot. |
+| `LITSNOW_API_AUTH_LIMIT` | `30` | Només `/api/auth/...` (iniciar i consultar el codi QR). |
+| `LITSNOW_API_STREAM_LIMIT` | `10` | Només `/api/stream/...` (crear, recollir i aturar una sessió). |
+
+- No cal configurar res: els valors per defecte ja funcionen a Render.
+- Si el trànsit és més alt, puja `LITSNOW_API_RATE_LIMIT`. Si un usuari rep
+  `429` massa sovint, primer mira si és un bucle del navegador.
+- `/api/health` i `/api/health/store` no es compten mai, perquè el keep-alive
+  i el monitor del host els consulten.
+- Les peticions `OPTIONS` (preflight) no es compten.
+- L'adreça surt de `CF-Connecting-IP` o `True-Client-IP`, no de
+  `X-Forwarded-For`, que es pot falsificar.
+- Els comptadors viuen en memòria: un desplegament els posa a zero.
