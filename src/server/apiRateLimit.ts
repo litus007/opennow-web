@@ -78,8 +78,16 @@ function firstSegment(path: string): string {
   return path.split("/").filter(Boolean)[0] ?? "";
 }
 
-function refuse(response: Response, budget: ApiRateLimitBudget): void {
-  const retryAfterSeconds = Math.max(1, Math.ceil(budget.windowMs / 1000));
+/**
+ * How long this address must wait: the time until the oldest spent hit leaves
+ * the window, which is often much less than the whole window.
+ */
+function waitSeconds(limiter: CoopLimiter, address: string, budget: ApiRateLimitBudget): number {
+  const remainingMs = limiter.retryAfterMs(address);
+  return Math.max(1, Math.ceil((remainingMs > 0 ? remainingMs : budget.windowMs) / 1000));
+}
+
+function refuse(response: Response, retryAfterSeconds: number): void {
   response.setHeader("Retry-After", String(retryAfterSeconds));
   response.status(429).json({
     error: `Too many requests. Try again in ${retryAfterSeconds} seconds.`,
@@ -128,20 +136,22 @@ export function createApiRateLimit(options: ApiRateLimitOptions = {}): RequestHa
     // An exact path wins: a poll is frequent by design and has its own budget.
     const pathBudget = paths[path];
     if (pathBudget) {
-      if (pathBudget.limit > 0 && !limiterFor(`path:${path}`, pathBudget).allow(address)) {
-        refuse(response, pathBudget);
+      const limiter = pathBudget.limit > 0 ? limiterFor(`path:${path}`, pathBudget) : null;
+      if (limiter && !limiter.allow(address)) {
+        refuse(response, waitSeconds(limiter, address, pathBudget));
         return;
       }
     } else {
       const groupName = firstSegment(path);
       const groupBudget = groups[groupName];
-      if (groupBudget && groupBudget.limit > 0 && !limiterFor(groupName, groupBudget).allow(address)) {
-        refuse(response, groupBudget);
+      const limiter = groupBudget && groupBudget.limit > 0 ? limiterFor(groupName, groupBudget) : null;
+      if (limiter && groupBudget && !limiter.allow(address)) {
+        refuse(response, waitSeconds(limiter, address, groupBudget));
         return;
       }
     }
     if (general.limit > 0 && !generalLimiter.allow(address)) {
-      refuse(response, general);
+      refuse(response, waitSeconds(generalLimiter, address, general));
       return;
     }
     next();

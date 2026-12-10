@@ -301,8 +301,10 @@ directament del navegador de l'amfitrió, sense compte de NVIDIA.
 ## 9. Límit de peticions a `/api`
 
 Cada adreça IP té un pressupost de peticions per minut. Quan el gasta, el
-servidor respon `429` amb `Retry-After` i el client ha d'esperar. Es compta
-abans de tocar el magatzem de sessions i NVIDIA.
+servidor respon `429` amb `Retry-After` i el client ha d'esperar. `Retry-After`
+diu els segons que falten fins que la petició més antiga surt de la finestra, no
+sempre la finestra sencera. Es compta abans de tocar el magatzem de sessions i
+NVIDIA.
 
 | Variable | Per defecte | Què limita |
 | --- | --- | --- |

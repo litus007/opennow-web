@@ -30,6 +30,20 @@ describe("co-op limits", () => {
     expect(limiter.remaining("ip")).toBe(0);
   });
 
+  it("says when the oldest hit leaves the window", () => {
+    let now = 0;
+    const limiter = createWindowLimiter({ limit: 2, windowMs: 60_000, now: () => now });
+
+    expect(limiter.retryAfterMs("ip")).toBe(0);
+    limiter.allow("ip");
+    expect(limiter.retryAfterMs("ip")).toBe(0);
+    now = 10_000;
+    limiter.allow("ip");
+    expect(limiter.retryAfterMs("ip")).toBe(50_000);
+    now = 20_000;
+    expect(limiter.retryAfterMs("ip")).toBe(40_000);
+  });
+
   it("holds open sockets per address and gives the slot back", () => {
     const counter = createCounter(2);
 

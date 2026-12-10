@@ -67,6 +67,24 @@ describe("api rate limit", () => {
     expect(res.body).toMatchObject({ retryAfterSeconds: 60 });
   });
 
+  it("says only the time that is left in the window", () => {
+    let now = 0;
+    const handler = createApiRateLimit({
+      general: { limit: 2, windowMs: 60_000 },
+      now: () => now,
+    });
+
+    run(handler, request("/library"));
+    now = 5_000;
+    run(handler, request("/library"));
+    now = 45_000;
+    const { res, next } = run(handler, request("/library"));
+
+    expect(next).not.toHaveBeenCalled();
+    expect(res.headers["retry-after"]).toBe("15");
+    expect(res.body).toMatchObject({ retryAfterSeconds: 15 });
+  });
+
   it("keeps one budget for each address", () => {
     const handler = createApiRateLimit(tight);
     for (let index = 0; index < 3; index += 1) run(handler, request("/library", "198.51.100.9"));

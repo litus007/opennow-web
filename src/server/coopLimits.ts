@@ -8,6 +8,8 @@ export interface CoopLimiter {
   allow(key: string): boolean;
   /** Hits left in the current window. */
   remaining(key: string): number;
+  /** How long until a hit is forgotten, so a refusal can say the real wait. */
+  retryAfterMs(key: string): number;
 }
 
 export interface CoopLimiterOptions {
@@ -45,6 +47,13 @@ export function createWindowLimiter(options: CoopLimiterOptions): CoopLimiter {
     },
     remaining(key) {
       return Math.max(0, limit - recent(key).length);
+    },
+    retryAfterMs(key) {
+      const kept = recent(key);
+      // Only a full window makes the caller wait; one more hit fits otherwise.
+      if (kept.length < limit) return 0;
+      // Hits are in order, so the oldest one frees the first slot.
+      return Math.max(0, kept[0] + windowMs - now());
     },
   };
 }
