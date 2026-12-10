@@ -19,6 +19,9 @@ const SOCKET_LIMIT_PER_IP = 8;
 const JOIN_LIMIT_PER_MINUTE = 10;
 const JOIN_LIMIT_PER_HOUR = 40;
 const SIGNAL_LIMIT_PER_10_SECONDS = 120;
+/** A backstop for the whole service, in case many addresses try at once. */
+const GLOBAL_JOINS_PER_MINUTE = 600;
+const GLOBAL_SOCKETS = 1_000;
 
 function originAllowed(request: IncomingMessage): boolean {
   const origin = request.headers.origin;
@@ -45,6 +48,8 @@ export function attachCoopBridge(server: HttpServer): void {
   const socketsPerIp = createCounter(SOCKET_LIMIT_PER_IP);
   const joinsPerMinute = createWindowLimiter({ limit: JOIN_LIMIT_PER_MINUTE, windowMs: 60_000 });
   const joinsPerHour = createWindowLimiter({ limit: JOIN_LIMIT_PER_HOUR, windowMs: 60 * 60 * 1000 });
+  const joinsEverywhere = createWindowLimiter({ limit: GLOBAL_JOINS_PER_MINUTE, windowMs: 60_000 });
+  const socketsEverywhere = createCounter(GLOBAL_SOCKETS);
   const signalsPerSocket = createWindowLimiter({ limit: SIGNAL_LIMIT_PER_10_SECONDS, windowMs: 10_000 });
 
   server.on("upgrade", (request, socket: Duplex, head) => {
@@ -70,19 +75,33 @@ export function attachCoopBridge(server: HttpServer): void {
       sendThenClose(socket, 4429, "Limit reached");
     };
 
+    let held = false;
+    const release = (): void => {
+      if (!held) return;
+      held = false;
+      socketsPerIp.remove(ip);
+      socketsEverywhere.remove("all");
+    };
+
     if (!socketsPerIp.add(ip)) {
       refuse("Too many open connections from this address. Close a tab and try again.", "rate-limited");
       return;
     }
+    held = true;
+    if (!socketsEverywhere.add("all")) {
+      release();
+      refuse("The co-op service is busy. Try again in a minute.", "rate-limited");
+      return;
+    }
 
-    if (!joinsPerMinute.allow(ip) || !joinsPerHour.allow(ip)) {
-      socketsPerIp.remove(ip);
+    if (!joinsPerMinute.allow(ip) || !joinsPerHour.allow(ip) || !joinsEverywhere.allow("all")) {
+      release();
       refuse("Too many attempts from this address. Wait a minute and try again.", "rate-limited");
       return;
     }
 
     if (role !== "host" && role !== "guest") {
-      socketsPerIp.remove(ip);
+      release();
       socket.close(4400, "Unknown role");
       return;
     }
@@ -100,7 +119,7 @@ export function attachCoopBridge(server: HttpServer): void {
     if (role === "host") {
       const created = rooms.createRoom(peer);
       if (!created.ok) {
-        socketsPerIp.remove(ip);
+        release();
         if (created.reason === "too-many") {
           refuse("This address already has three rooms open. Close one first.", "rate-limited");
           return;
@@ -113,13 +132,13 @@ export function attachCoopBridge(server: HttpServer): void {
     } else {
       const code = normalizeCoopCode(url.searchParams.get("room"));
       if (!code) {
-        socketsPerIp.remove(ip);
+        release();
         refuse("The code has five characters.", "bad-code");
         return;
       }
       const joined = rooms.joinGuest(code, peer);
       if (!joined.ok) {
-        socketsPerIp.remove(ip);
+        release();
         peer.send({
           t: "error",
           message: joined.reason === "full"
@@ -132,7 +151,7 @@ export function attachCoopBridge(server: HttpServer): void {
       }
       const hostId = rooms.hostIdOf(joined.room);
       if (!hostId) {
-        socketsPerIp.remove(ip);
+        release();
         refuse("The host left the room.", "host-gone");
         return;
       }
@@ -156,7 +175,7 @@ export function attachCoopBridge(server: HttpServer): void {
       }
       if (message.t === "signal" && typeof message.to === "string" && message.data) {
         if (!signalsPerSocket.allow(id)) {
-          socketsPerIp.remove(ip);
+          release();
           refuse("Too many messages from this tab.", "rate-limited");
           return;
         }
@@ -169,7 +188,7 @@ export function attachCoopBridge(server: HttpServer): void {
 
     socket.once("close", () => {
       rooms.leave(id);
-      socketsPerIp.remove(ip);
+      release();
     });
   });
 

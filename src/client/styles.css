@@ -11753,3 +11753,19 @@ html[data-streaming="true"] .mascot-corner { display: none; }
     bottom: auto;
   }
 }
+
+.coop-pad-badge {
+  position: fixed;
+  left: 12px;
+  bottom: 12px;
+  z-index: 1002;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border-radius: var(--r-sm);
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  background: rgba(14, 18, 26, 0.6);
+  color: rgba(255, 255, 255, 0.9);
+  font-size: 12px;
+}

@@ -47,10 +47,19 @@ describe("co-op limits", () => {
     expect(counter.count("ip")).toBe(0);
   });
 
-  it("reads the client address from the proxy header", () => {
-    expect(forwardedClientIp({ "x-forwarded-for": "203.0.113.5, 10.0.0.2" }, "10.0.0.1")).toBe("203.0.113.5");
-    expect(forwardedClientIp({ "x-forwarded-for": ["198.51.100.7"] })).toBe("198.51.100.7");
+  it("reads the address Cloudflare sets, not a client header", () => {
+    expect(forwardedClientIp({ "cf-connecting-ip": "203.0.113.5" }, "10.0.0.1")).toBe("203.0.113.5");
+    expect(forwardedClientIp({ "true-client-ip": "198.51.100.7" }, "10.0.0.1")).toBe("198.51.100.7");
+    expect(forwardedClientIp({ "cf-connecting-ip": "203.0.113.5", "true-client-ip": "198.51.100.7" })).toBe("203.0.113.5");
+  });
+
+  it("ignores a forged X-Forwarded-For", () => {
+    expect(forwardedClientIp({ "x-forwarded-for": "1.2.3.4, 203.0.113.5" }, "10.0.0.1")).toBe("10.0.0.1");
+  });
+
+  it("falls back to the socket and rejects a value that is not an address", () => {
     expect(forwardedClientIp({}, "127.0.0.1")).toBe("127.0.0.1");
+    expect(forwardedClientIp({ "cf-connecting-ip": "not-an-address" }, "[::1]:4432")).toBe("::1");
     expect(forwardedClientIp({})).toBe("unknown");
   });
 });

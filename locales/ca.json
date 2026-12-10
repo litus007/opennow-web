@@ -26,6 +26,7 @@
     "joinTitle": "Partida compartida",
     "joinHint": "Esperant l'amfitrió…",
     "startAudio": "Toca per començar",
+    "controller": "Mando connectat",
     "leave": "Surt"
   },
   "common": {

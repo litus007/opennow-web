@@ -79,13 +79,39 @@ export function createCounter(limit: number): CoopCounter {
   };
 }
 
+const IPV4 = /^\d{1,3}(?:\.\d{1,3}){3}$/;
+const IPV6 = /^[0-9a-f:]+$/i;
+
+function cleanAddress(raw: string | string[] | undefined): string | null {
+  let value = (Array.isArray(raw) ? raw[0] : raw ?? "").trim();
+  if (!value) return null;
+  if (value.startsWith("[")) {
+    const end = value.indexOf("]");
+    value = end === -1 ? value.slice(1) : value.slice(1, end);
+  } else if (/^\d{1,3}(?:\.\d{1,3}){3}:\d+$/.test(value)) {
+    value = value.slice(0, value.lastIndexOf(":"));
+  } else {
+    value = value.replace(/^::ffff:/, "");
+  }
+  if (IPV4.test(value)) {
+    const parts = value.split(".").map(Number);
+    return parts.every((part) => part <= 255) ? value : null;
+  }
+  return value.includes(":") && IPV6.test(value) ? value : null;
+}
+
 /**
- * The address of the visitor. Render and most proxies put the client address
- * first in `X-Forwarded-For`; a direct connection falls back to the socket.
+ * The address of the visitor. A client can write any `X-Forwarded-For` it
+ * likes and Render only appends to it, so that header proves nothing. Behind
+ * Render, Cloudflare sets `CF-Connecting-IP` and Render sets `True-Client-IP`;
+ * both replace what the client sent. Without either, trust only the socket:
+ * every visitor shares no address and gets its own limits.
  */
 export function forwardedClientIp(headers: Record<string, string | string[] | undefined>, remote?: string): string {
-  const raw = headers["x-forwarded-for"];
-  const value = (Array.isArray(raw) ? raw[0] : raw ?? "").split(",")[0]?.trim();
-  if (value) return value;
-  return remote?.trim() || "unknown";
+  return (
+    cleanAddress(headers["cf-connecting-ip"])
+    ?? cleanAddress(headers["true-client-ip"])
+    ?? cleanAddress(remote)
+    ?? "unknown"
+  );
 }

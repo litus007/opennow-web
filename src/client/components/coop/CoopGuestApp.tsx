@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from "react";
-import { LogOut } from "lucide-react";
+import { Gamepad2, LogOut } from "lucide-react";
 
 import { COOP_INPUT_INTERVAL_MS, type CoopPadState } from "@shared/coop";
 import { startCoopGuest, type CoopGuestState } from "../../platforms/coop/coopGuest";
+import { findPhysicalPad, readPadState } from "../../platforms/coop/guestInput";
 import type { GamepadSink } from "../../platforms/touch/virtualGamepad";
 import { TouchControls } from "../stream/TouchControls";
 import { useTranslation } from "../../i18n";
@@ -48,6 +49,7 @@ export function CoopGuestApp({ code }: { code: string }) {
   if (!sinkRef.current) sinkRef.current = createGuestSink();
   const [state, setState] = useState<CoopGuestState>({ status: "connecting" });
   const [started, setStarted] = useState(false);
+  const [hasPad, setHasPad] = useState(false);
 
   useEffect(() => {
     const sink = sinkRef.current;
@@ -65,6 +67,16 @@ export function CoopGuestApp({ code }: { code: string }) {
       },
     });
     const timer = window.setInterval(() => {
+      // A controller plugged into this device plays too, and takes over from the
+      // touch layer while it is connected.
+      const physical = findPhysicalPad();
+      if (physical) {
+        sink.take();
+        guest.sendInput(readPadState(physical));
+        setHasPad(true);
+        return;
+      }
+      setHasPad(false);
       const padState = sink.take();
       if (padState) guest.sendInput(padState);
     }, COOP_INPUT_INTERVAL_MS);
@@ -114,7 +126,13 @@ export function CoopGuestApp({ code }: { code: string }) {
         </div>
       )}
 
-      {live && <TouchControls sink={sinkRef.current ?? undefined} />}
+      {live && !hasPad && <TouchControls sink={sinkRef.current ?? undefined} />}
+
+      {live && hasPad && (
+        <div className="coop-pad-badge" role="status">
+          <Gamepad2 size={14} /> {t("coop.controller")}
+        </div>
+      )}
 
       <button type="button" className="coop-guest-leave" onClick={() => { window.location.hash = ""; window.location.reload(); }}>
         <LogOut size={16} /> {t("coop.leave")}

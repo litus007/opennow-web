@@ -26,6 +26,7 @@
     "joinTitle": "Shared game",
     "joinHint": "Waiting for the host...",
     "startAudio": "Tap to start",
+    "controller": "Controller connected",
     "leave": "Leave"
   },
   "common": {

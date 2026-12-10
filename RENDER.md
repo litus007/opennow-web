@@ -288,7 +288,12 @@ directament del navegador de l'amfitrió, sense compte de NVIDIA.
 - Un desplegament nou tanca les sales obertes: el handshake torna a començar.
 - Límits per adreça IP: 3 sales obertes alhora, 8 connexions obertes, 10 intents
   d'entrada per minut i 40 per hora, i 120 missatges cada 10 segons per socket.
-  L'adreça surt de `X-Forwarded-For` (Render hi posa el visitant). Les sales
-  també caduquen en 4 hores, i el total queda en 500 sales.
+  També hi ha un topall global (600 entrades per minut i 1000 sockets) per si
+  moltes adreces ho proven alhora.
+- L'adreça surt de `CF-Connecting-IP` (Cloudflare) o de `True-Client-IP`
+  (Render), que substitueixen el que envia el client. **No** es fa servir
+  `X-Forwarded-For`: Render només hi afegeix, així que un client la pot falsificar.
+  Sense cap d'aquests dos caps, es fa servir l'adreça del socket.
+- Les sales també caduquen en 4 hores, i el total queda en 500 sales.
 - Si el navegador convidat no resol els noms `.local` (mDNS) o és en una altra
   xarxa, la connexió directa falla. La pantalla del convidat ho diu.
