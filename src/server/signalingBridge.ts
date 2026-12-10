@@ -28,7 +28,9 @@ export function attachSignalingBridge(server: HttpServer): void {
 
   server.on("upgrade", (request, socket: Duplex, head) => {
     const url = new URL(request.url ?? "/", `http://${request.headers.host ?? "localhost"}`);
-    if (url.pathname !== "/api/signaling" || !originAllowed(request)) {
+    // Another bridge owns the other paths; only destroy a request we reject.
+    if (url.pathname !== "/api/signaling") return;
+    if (!originAllowed(request)) {
       socket.destroy();
       return;
     }

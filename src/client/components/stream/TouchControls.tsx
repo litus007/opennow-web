@@ -2,31 +2,42 @@ import { useEffect, useRef, useState } from "react";
 import type { PointerEvent as ReactPointerEvent, RefObject } from "react";
 import { X } from "lucide-react";
 
-import { createVirtualGamepad, type VirtualGamepad } from "../../platforms/touch/virtualGamepad";
+import { createVirtualGamepad, type GamepadSink } from "../../platforms/touch/virtualGamepad";
+import { useTranslation } from "../../i18n";
 
 /** How far the thumb must travel for a full stick deflection, in CSS pixels. */
 const STICK_TRAVEL = 52;
 
 interface TouchControlsProps {
   /** Hides the layer for this session; the caller shows a small button again. */
-  onClose: () => void;
+  onClose?: () => void;
+  /**
+   * Where the touches go. Without it the layer drives the page's own virtual
+   * pad; a co-op guest passes a sink that sends the state to the host instead.
+   */
+  sink?: GamepadSink;
 }
 
 /**
  * On-screen gamepad for a phone or a tablet. It drives the page's virtual
  * standard gamepad, so the stream client sends it like a physical controller.
  */
-export function TouchControls({ onClose }: TouchControlsProps) {
-  const padRef = useRef<VirtualGamepad | null>(null);
+export function TouchControls({ onClose, sink }: TouchControlsProps) {
+  const { t } = useTranslation();
+  const padRef = useRef<GamepadSink | null>(null);
 
   useEffect(() => {
+    if (sink) {
+      padRef.current = sink;
+      return undefined;
+    }
     const pad = createVirtualGamepad();
     padRef.current = pad;
     return () => {
       padRef.current = null;
       pad.dispose();
     };
-  }, []);
+  }, [sink]);
 
   return (
     <div className="sv-touch" role="group" aria-label="Touch controls">
@@ -56,24 +67,26 @@ export function TouchControls({ onClose }: TouchControlsProps) {
         <TouchButton padRef={padRef} slot={0} label="A" className="sv-touch-face--a" />
       </div>
 
-      <button
-        type="button"
-        className="sv-touch-close"
-        onClick={onClose}
-        aria-label="Hide touch controls"
-      >
-        <X size={16} />
-      </button>
+      {onClose && (
+        <button
+          type="button"
+          className="sv-touch-close"
+          onClick={onClose}
+          aria-label={t("stream.touch.hide")}
+        >
+          <X size={16} />
+        </button>
+      )}
 
       <div className="sv-touch-rotate" role="status">
-        Turn the device sideways to play.
+        {t("stream.touch.rotate")}
       </div>
     </div>
   );
 }
 
 interface TouchButtonProps {
-  padRef: RefObject<VirtualGamepad | null>;
+  padRef: RefObject<GamepadSink | null>;
   /** Standard gamepad slot, e.g. 0 for A. */
   slot: number;
   label: string;
@@ -105,7 +118,7 @@ function TouchButton({ padRef, slot, label, className }: TouchButtonProps) {
 }
 
 interface TouchStickProps {
-  padRef: RefObject<VirtualGamepad | null>;
+  padRef: RefObject<GamepadSink | null>;
   side: "left" | "right";
   label: string;
 }

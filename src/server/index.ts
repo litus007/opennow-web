@@ -6,6 +6,7 @@ import express from "express";
 import { alerts } from "./alerts";
 import { registerApi } from "./api";
 import { errorPayload, httpStatusForError } from "./errorHandler";
+import { attachCoopBridge } from "./coopBridge";
 import { attachSignalingBridge } from "./signalingBridge";
 import { keepAliveFromEnv, startKeepAlive } from "./keepAlive";
 import { cacheManager } from "./services/cacheManager";
@@ -42,6 +43,13 @@ app.use((request, _response, next) => {
 
 registerApi(app);
 attachSignalingBridge(server);
+attachCoopBridge(server);
+// Each bridge ignores paths it does not own; close every other upgrade.
+server.on("upgrade", (request, socket) => {
+  const path = new URL(request.url ?? "/", "http://localhost").pathname;
+  if (path === "/api/signaling" || path === "/api/coop") return;
+  socket.destroy();
+});
 
 if (process.env.NODE_ENV === "production") {
   const staticDir = resolve("dist");

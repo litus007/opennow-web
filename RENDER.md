@@ -272,3 +272,19 @@ per correu o mòbil:
 
 Aquest monitor també és l'única cosa que pot despertar un servei que ja s'ha
 aturat.
+
+## 8. Partida en xarxa local (cooperatiu)
+
+El botó de jugadors, durant una retransmissió, obre una sala i dona un codi de
+cinc caràcters. Un mòbil o una tauleta de la mateixa xarxa obre l'enllaç
+`https://litsnow-web.onrender.com/#coop=CODI` i rep la pantalla i el so
+directament del navegador de l'amfitrió, sense compte de NVIDIA.
+
+- El servidor només fa de pont del handshake a `/api/coop` (WebSocket, sales en
+  memòria, tres convidats com a màxim). No cal cap variable nova.
+- El vídeo i el mando van d'un navegador a l'altre per WebRTC. Es fan servir
+  només candidats de la mateixa xarxa (`iceServers: []`), així que no depèn de
+  cap servidor STUN extern.
+- Un desplegament nou tanca les sales obertes: el handshake torna a començar.
+- Si el navegador convidat no resol els noms `.local` (mDNS) o és en una altra
+  xarxa, la connexió directa falla. La pantalla del convidat ho diu.

@@ -1,0 +1,124 @@
+import { useEffect, useRef, useState } from "react";
+import { LogOut } from "lucide-react";
+
+import { COOP_INPUT_INTERVAL_MS, type CoopPadState } from "@shared/coop";
+import { startCoopGuest, type CoopGuestState } from "../../platforms/coop/coopGuest";
+import type { GamepadSink } from "../../platforms/touch/virtualGamepad";
+import { TouchControls } from "../stream/TouchControls";
+import { useTranslation } from "../../i18n";
+import { coopRelayUrl } from "./CoopPanel";
+
+interface GuestSink extends GamepadSink {
+  /** The state since the last call, or null when nothing changed. */
+  take(): CoopPadState | null;
+}
+
+function createGuestSink(): GuestSink {
+  const buttons = Array.from({ length: 17 }, () => 0);
+  const axes = [0, 0, 0, 0];
+  let dirty = false;
+
+  return {
+    setButton(index, pressed) {
+      if (!Number.isInteger(index) || index < 0 || index >= buttons.length) return;
+      buttons[index] = pressed ? 1 : 0;
+      dirty = true;
+    },
+    setAxis(index, value) {
+      if (!Number.isInteger(index) || index < 0 || index >= axes.length) return;
+      axes[index] = Number.isFinite(value) ? Math.max(-1, Math.min(1, value)) : 0;
+      dirty = true;
+    },
+    take() {
+      if (!dirty) return null;
+      dirty = false;
+      return { b: [...buttons], a: [...axes] };
+    },
+  };
+}
+
+/**
+ * The page a guest opens from the host's link. It needs no account: it shows
+ * the host's screen and sends back the touches of the on-screen gamepad.
+ */
+export function CoopGuestApp({ code }: { code: string }) {
+  const { t } = useTranslation();
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const sinkRef = useRef<GuestSink | null>(null);
+  if (!sinkRef.current) sinkRef.current = createGuestSink();
+  const [state, setState] = useState<CoopGuestState>({ status: "connecting" });
+  const [started, setStarted] = useState(false);
+
+  useEffect(() => {
+    const sink = sinkRef.current;
+    if (!sink) return undefined;
+    const guest = startCoopGuest({
+      code,
+      url: coopRelayUrl(),
+      name: `Guest ${Math.random().toString(36).slice(2, 5)}`,
+      onState: setState,
+      onStream: (stream) => {
+        const video = videoRef.current;
+        if (!video) return;
+        video.srcObject = stream;
+        void video.play().catch(() => undefined);
+      },
+    });
+    const timer = window.setInterval(() => {
+      const padState = sink.take();
+      if (padState) guest.sendInput(padState);
+    }, COOP_INPUT_INTERVAL_MS);
+
+    return () => {
+      window.clearInterval(timer);
+      guest.close();
+    };
+  }, [code]);
+
+  const live = state.status === "live";
+
+  const errorText = state.code
+    ? t(`coop.err.${state.code}`)
+    : (state.message ?? t("coop.error"));
+  const statusText =
+    state.status === "live"
+      ? null
+      : state.status === "waiting"
+        ? t("coop.joinHint")
+        : state.status === "error"
+          ? errorText
+          : state.status === "closed"
+            ? t("coop.closed")
+            : t("coop.connecting");
+
+  return (
+    <div className="coop-guest">
+      <video ref={videoRef} className="coop-guest-video" autoPlay playsInline />
+
+      {!live && (
+        <div className="coop-guest-overlay">
+          <h1>{t("coop.joinTitle")}</h1>
+          {statusText && <p>{statusText}</p>}
+          {!started && (
+            <button
+              type="button"
+              className="coop-guest-start"
+              onClick={() => {
+                setStarted(true);
+                void videoRef.current?.play().catch(() => undefined);
+              }}
+            >
+              {t("coop.startAudio")}
+            </button>
+          )}
+        </div>
+      )}
+
+      {live && <TouchControls sink={sinkRef.current ?? undefined} />}
+
+      <button type="button" className="coop-guest-leave" onClick={() => { window.location.hash = ""; window.location.reload(); }}>
+        <LogOut size={16} /> {t("coop.leave")}
+      </button>
+    </div>
+  );
+}

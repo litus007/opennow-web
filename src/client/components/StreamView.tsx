@@ -2,7 +2,7 @@ import { useState, useEffect, useCallback, useRef, useMemo } from "react";
 import { createPortal } from "react-dom";
 import { AnimatePresence, m } from "motion/react";
 import type { JSX } from "react";
-import { Maximize, Minimize, LogOut, Clock3, AlertTriangle, Mic, Camera, ChevronLeft, ChevronRight, Save, Trash2, X, Circle, Square, Video, FolderOpen, Gamepad2, Gauge, Images, Keyboard, MousePointer2, SlidersHorizontal } from "lucide-react";
+import { Maximize, Minimize, LogOut, Clock3, AlertTriangle, Mic, Camera, ChevronLeft, ChevronRight, Save, Trash2, X, Circle, Square, Video, FolderOpen, Gamepad2, Gauge, Images, Keyboard, MousePointer2, SlidersHorizontal, Users } from "lucide-react";
 import SideBar from "./SideBar";
 import { SessionStartedSplash } from "./SessionStartedSplash";
 import { StreamStatsHud } from "./StreamStatsHud";
@@ -22,6 +22,7 @@ import { controllerButton, readControllerGamepadButtons } from "../utils/control
 import { formatFileSize, formatSessionTimeRemaining, formatWarningSeconds } from "./stream/streamFormatters";
 import { AntiAfkIndicator, MicrophoneIndicator, RecordingIndicator } from "./stream/StreamIndicators";
 import { TouchControls } from "./stream/TouchControls";
+import { CoopPanel } from "./coop/CoopPanel";
 import { StreamTitleBar } from "./stream/StreamTitleBar";
 import {
   hasVisibleStreamVideo,
@@ -1416,6 +1417,7 @@ export function StreamView({
   // Settings choose "auto" (touch screens only), "always" or "never".
   const [touchDevice, setTouchDevice] = useState(false);
   const [touchControlsHidden, setTouchControlsHidden] = useState(false);
+  const [showCoop, setShowCoop] = useState(false);
   useEffect(() => {
     if (typeof window.matchMedia !== "function") return;
     const query = window.matchMedia("(pointer: coarse)");
@@ -2261,6 +2263,24 @@ export function StreamView({
           </div>
         </div>,
         document.body,
+      )}
+
+      {/* Local co-op: share this screen with a phone or a tablet on the same network */}
+      {!hideStreamButtons && !isConnecting && (
+        <button
+          className="sv-coop"
+          onClick={() => setShowCoop(true)}
+          title={t("coop.share")}
+          aria-label={t("coop.share")}
+        >
+          <Users size={18} />
+        </button>
+      )}
+      {showCoop && (
+        <CoopPanel
+          getStream={() => (localVideoRef.current?.srcObject instanceof MediaStream ? localVideoRef.current.srcObject : null)}
+          onClose={() => setShowCoop(false)}
+        />
       )}
 
       {/* Fullscreen toggle */}

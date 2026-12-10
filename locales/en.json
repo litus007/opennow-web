@@ -1,4 +1,32 @@
 {
+  "coop": {
+    "share": "Local network co-op",
+    "code": "Code",
+    "link": "Guest link",
+    "copy": "Copy the link",
+    "copied": "Copied",
+    "close": "Close",
+    "guestHint": "Open the link on a phone or a tablet on the same Wi-Fi network. Each guest plays with the on-screen gamepad.",
+    "waiting": "Waiting for players...",
+    "live": "Connected",
+    "connecting": "Connecting...",
+    "closed": "The game is closed.",
+    "error": "Could not open the game.",
+    "err": {
+      "room-not-found": "No active game with that code. Ask the host again.",
+      "room-full": "This game is full: the host and three guests.",
+      "bad-code": "The code has five characters.",
+      "no-room": "The server has no free room now. Try again.",
+      "host-gone": "The host closed the game."
+    },
+    "noVideo": "The game has no video yet. Start the stream first.",
+    "players": "Players",
+    "noGuests": "Nobody has joined yet.",
+    "joinTitle": "Shared game",
+    "joinHint": "Waiting for the host...",
+    "startAudio": "Tap to start",
+    "leave": "Leave"
+  },
   "common": {
     "loading": "Loading...",
     "close": "Close"
@@ -420,6 +448,10 @@
     }
   },
   "stream": {
+    "touch": {
+      "hide": "Hide touch controls",
+      "rotate": "Turn the device sideways to play."
+    },
     "sessionStarted": {
       "kicker": "Ready",
       "title": "Session started"
@@ -816,6 +848,11 @@
       "title": "Input",
       "mouseAndKeyboard": "Mouse and Keyboard",
       "clipboardPaste": "Clipboard Paste",
+      "touchControls": "Touch Controls",
+      "touchControlsHint": "Shows an on-screen gamepad on a phone or a tablet. Automatic shows it on touch screens only.",
+      "touchControlsAuto": "Automatic",
+      "touchControlsAlways": "Always",
+      "touchControlsNever": "Never",
       "touchControls": "Touch Controls",
       "touchControlsHint": "Shows an on-screen gamepad on a phone or a tablet. Automatic shows it on touch screens only.",
       "touchControlsAuto": "Automatic",

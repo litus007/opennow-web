@@ -3,6 +3,7 @@ import ReactDOM from "react-dom/client";
 import { initLogCapture } from "@shared/logger";
 import { installBrowserBridge } from "./api";
 import { App } from "./App";
+import { CoopGuestApp } from "./components/coop/CoopGuestApp";
 import { MascotCorner } from "./components/mascot/MascotCorner";
 import { MotionProvider } from "./components/MotionProvider";
 import { initializeLocale } from "./i18n";
@@ -82,12 +83,15 @@ function dismissBootSplash(): void {
 // otherwise stop this module and leave a blank page with no explanation.
 dismissBootSplash();
 
+// A co-op guest opens the host's link, which needs no account: it skips the app.
+const coopCode = new URLSearchParams(window.location.hash.replace(/^#/, "")).get("coop");
+
 try {
   ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
     <React.StrictMode>
       <MotionProvider>
-        <App />
-        <MascotCorner />
+        {coopCode ? <CoopGuestApp code={coopCode} /> : <App />}
+        {!coopCode && <MascotCorner />}
       </MotionProvider>
     </React.StrictMode>,
   );

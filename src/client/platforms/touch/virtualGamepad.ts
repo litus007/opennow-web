@@ -9,7 +9,15 @@
  * 7 RT, 8 Back, 9 Start, 10 L3, 11 R3, 12-15 D-pad, 16 guide; axes 0-1 left
  * stick, 2-3 right stick.
  */
+import { COOP_GAMEPAD_ID } from "@shared/coop";
+
 export const VIRTUAL_GAMEPAD_ID = "Litsnow touch pad (standard mapping)";
+
+/** What a touch layer needs from a pad: it works with the local pad or a remote one. */
+export interface GamepadSink {
+  setButton(index: number, pressed: boolean): void;
+  setAxis(index: number, value: number): void;
+}
 
 const BUTTON_COUNT = 17;
 const AXIS_COUNT = 4;
@@ -21,11 +29,10 @@ export interface GamepadSource {
   getGamepads?: () => (Gamepad | null)[];
 }
 
-export interface VirtualGamepad {
+export interface VirtualGamepad extends GamepadSink {
   readonly pad: Gamepad;
   /** False hides the pad from the page, e.g. while the controls are closed. */
   setActive(active: boolean): void;
-  setButton(index: number, pressed: boolean): void;
   /** Trigger slots take a value from 0 to 1; a stick axis takes -1 to 1. */
   setAxis(index: number, value: number): void;
   releaseAll(): void;
@@ -74,8 +81,11 @@ export function createVirtualGamepad(source: GamepadSource = navigator): Virtual
         // A browser that refuses the call must not break the stream.
       }
     }
-    // A physical controller always wins; the touch layer hides itself then.
-    if (real.some((candidate) => candidate && candidate.connected)) return real;
+    // A physical controller always wins; the touch layer hides itself then. A
+    // pad that a co-op guest drives is not a physical one.
+    if (real.some((candidate) => candidate && candidate.connected && candidate.id !== COOP_GAMEPAD_ID)) {
+      return real;
+    }
     return active ? [pad] : [];
   };
 

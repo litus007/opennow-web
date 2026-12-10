@@ -1,4 +1,32 @@
 {
+  "coop": {
+    "share": "Partida en xarxa local",
+    "code": "Codi",
+    "link": "Enllaç per als convidats",
+    "copy": "Copia l'enllaç",
+    "copied": "Copiat",
+    "close": "Tanca",
+    "guestHint": "Obre l'enllaç en un mòbil o una tauleta de la mateixa xarxa Wi-Fi. Cada convidat juga amb el comandament de la pantalla.",
+    "waiting": "Esperant jugadors…",
+    "live": "Connectat",
+    "connecting": "S'està connectant…",
+    "closed": "La partida s'ha tancat.",
+    "error": "No s'ha pogut obrir la partida.",
+    "err": {
+      "room-not-found": "No hi ha cap partida amb aquest codi. Demana'l de nou a l'amfitrió.",
+      "room-full": "La partida és plena: l'amfitrió i tres convidats.",
+      "bad-code": "El codi té cinc caràcters.",
+      "no-room": "El servidor no té cap sala lliure ara. Torna-ho a provar.",
+      "host-gone": "L'amfitrió ha tancat la partida."
+    },
+    "noVideo": "Encara no hi ha vídeo de la partida. Engega la sessió primer.",
+    "players": "Jugadors",
+    "noGuests": "Encara no s'ha unit ningú.",
+    "joinTitle": "Partida compartida",
+    "joinHint": "Esperant l'amfitrió…",
+    "startAudio": "Toca per començar",
+    "leave": "Surt"
+  },
   "common": {
     "loading": "Carregant...",
     "close": "Tanca"
@@ -420,6 +448,10 @@
     }
   },
   "stream": {
+    "touch": {
+      "hide": "Amaga els controls",
+      "rotate": "Gira el dispositiu per jugar."
+    },
     "sessionStarted": {
       "kicker": "A punt",
       "title": "Sessió iniciada"
@@ -822,6 +854,11 @@
       "title": "Entrada",
       "mouseAndKeyboard": "Ratolí i teclat",
       "clipboardPaste": "Enganxa del porta-retalls",
+      "touchControls": "Controls tàctils",
+      "touchControlsHint": "Mostra un comandament a la pantalla en un mòbil o una tauleta. Amb «Automàtic» només surt en pantalles tàctils.",
+      "touchControlsAuto": "Automàtic",
+      "touchControlsAlways": "Sempre",
+      "touchControlsNever": "Mai",
       "touchControls": "Controls tàctils",
       "touchControlsHint": "Mostra un comandament a la pantalla en un mòbil o una tauleta. Amb «Automàtic» només surt en pantalles tàctils.",
       "touchControlsAuto": "Automàtic",
