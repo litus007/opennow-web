@@ -40,8 +40,12 @@ export interface StreamLoadingProps {
     code?: string;
     actionLabel?: string;
   };
-  /** Set while a failed poll is being retried, so the wait does not look stuck. */
-  retrying?: { attempt: number; max: number } | null;
+  /**
+   * Set while a failed poll is being retried, so the wait does not look stuck.
+   * `untilMs` is set when the server asked for a pause; the screen then counts
+   * the seconds down instead of only saying that it retries.
+   */
+  retrying?: { attempt: number; max: number; untilMs?: number } | null;
   onAdPlaybackEvent?: (event: QueueAdPlaybackEvent, adId: string) => void;
   adPreviewRef?: Ref<QueueAdPreviewHandle>;
   onErrorAction?: () => void;
@@ -141,6 +145,8 @@ export function StreamLoading({
   const { t } = useTranslation();
   const [startedAt] = useState(() => Date.now());
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
+  const retryUntilMs = retrying?.untilMs ?? null;
+  const [retrySecondsLeft, setRetrySecondsLeft] = useState(0);
   const hasError = Boolean(error);
   const statusMessage = getStatusMessage(t, status, queuePosition, adState, hasError);
   const platformName = platformStore ? getStoreDisplayName(platformStore) : "";
@@ -156,6 +162,19 @@ export function StreamLoading({
     }, 1000);
     return () => window.clearInterval(timer);
   }, [hasError, startedAt]);
+
+  useEffect(() => {
+    if (retryUntilMs === null) {
+      setRetrySecondsLeft(0);
+      return undefined;
+    }
+    const tick = () => {
+      setRetrySecondsLeft(Math.max(0, Math.ceil((retryUntilMs - Date.now()) / 1000)));
+    };
+    tick();
+    const timer = window.setInterval(tick, 250);
+    return () => window.clearInterval(timer);
+  }, [retryUntilMs]);
 
   return (
     <div className={`sload${hasError ? " sload--error" : ""}`}>
@@ -224,7 +243,11 @@ export function StreamLoading({
             {!hasError && retrying && (
               <p className="sload-retry" role="status" aria-live="polite">
                 <RefreshCw size={12} className="sload-retry-icon" />
-                <span>{t("streamLoading.status.retrying", { attempt: retrying.attempt, max: retrying.max })}</span>
+                <span>
+                  {retryUntilMs === null
+                    ? t("streamLoading.status.retrying", { attempt: retrying.attempt, max: retrying.max })
+                    : t("streamLoading.status.rateLimitedWait", { seconds: retrySecondsLeft })}
+                </span>
               </p>
             )}
             {hasError && error && (

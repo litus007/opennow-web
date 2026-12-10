@@ -368,6 +368,7 @@
       "startingStream": "Starting stream...",
       "connectingToServer": "Connecting to server...",
       "retrying": "Lost the connection to the server; retrying ({{attempt}}/{{max}}) and keeping your place in the queue.",
+      "rateLimitedWait": "The server asked for a pause. Waiting {{seconds}} s, then the launch continues on its own.",
       "settingUpStream": "Setting up stream...",
       "loading": "Loading..."
     },

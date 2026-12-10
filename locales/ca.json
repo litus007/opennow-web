@@ -368,6 +368,7 @@
       "startingStream": "S'està iniciant l'emissió...",
       "connectingToServer": "S'està connectant al servidor...",
       "retrying": "S'ha perdut la connexió amb el servidor; s'està tornant a provar ({{attempt}}/{{max}}) i la cua es manté.",
+      "rateLimitedWait": "El servidor ha demanat una pausa. Esperant {{seconds}} s i el llançament continua sol.",
       "settingUpStream": "S'està preparant l'emissió...",
       "loading": "Carregant..."
     },

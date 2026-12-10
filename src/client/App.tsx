@@ -333,7 +333,7 @@ export function App(): JSX.Element {
   const [isResumingNavbarSession, setIsResumingNavbarSession] = useState(false);
   const [isTerminatingNavbarSession, setIsTerminatingNavbarSession] = useState(false);
   const [launchError, setLaunchError] = useState<LaunchErrorState | null>(null);
-  const [pollRetry, setPollRetry] = useState<{ attempt: number; max: number } | null>(null);
+  const [pollRetry, setPollRetry] = useState<{ attempt: number; max: number; untilMs?: number } | null>(null);
   /** Session that was still queued when a launch failed, offered as a resume. */
   const [resumableFailedSession, setResumableFailedSession] = useState<{ session: SessionInfo; game: GameInfo } | null>(null);
   /** A session left waiting in the queue by a previous page load. */
@@ -2670,7 +2670,11 @@ export function App(): JSX.Element {
         const waitSeconds = rateLimitWaitSeconds(error);
         if (waitSeconds !== null && rateLimitWaits < MAX_RATE_LIMIT_WAITS) {
           rateLimitWaits += 1;
-          setPollRetry({ attempt: rateLimitWaits, max: MAX_RATE_LIMIT_WAITS });
+          setPollRetry({
+            attempt: rateLimitWaits,
+            max: MAX_RATE_LIMIT_WAITS,
+            untilMs: Date.now() + waitSeconds * 1000,
+          });
           updateLoadingStep(isSessionInQueue(latestSession) ? "queue" : "setup");
           await sleep(waitSeconds * 1000 + 250);
           continue;
