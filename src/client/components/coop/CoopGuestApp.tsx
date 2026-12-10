@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Gamepad2, LogOut } from "lucide-react";
+import { Gamepad2, LogOut, Maximize, Minimize } from "lucide-react";
 
 import { COOP_INPUT_INTERVAL_MS, type CoopPadState } from "@shared/coop";
 import { startCoopGuest, type CoopGuestState } from "../../platforms/coop/coopGuest";
@@ -45,11 +45,30 @@ function createGuestSink(): GuestSink {
 export function CoopGuestApp({ code }: { code: string }) {
   const { t } = useTranslation();
   const videoRef = useRef<HTMLVideoElement | null>(null);
+  const containerRef = useRef<HTMLDivElement | null>(null);
   const sinkRef = useRef<GuestSink | null>(null);
   if (!sinkRef.current) sinkRef.current = createGuestSink();
   const [state, setState] = useState<CoopGuestState>({ status: "connecting" });
   const [started, setStarted] = useState(false);
   const [hasPad, setHasPad] = useState(false);
+  const [isFullscreen, setIsFullscreen] = useState(false);
+  const fullscreenAvailable = typeof document !== "undefined"
+    && document.fullscreenEnabled !== false
+    && typeof Element.prototype.requestFullscreen === "function";
+
+  useEffect(() => {
+    const onChange = (): void => setIsFullscreen(document.fullscreenElement === containerRef.current);
+    document.addEventListener("fullscreenchange", onChange);
+    return () => document.removeEventListener("fullscreenchange", onChange);
+  }, []);
+
+  const toggleFullscreen = (): void => {
+    if (document.fullscreenElement) {
+      void document.exitFullscreen().catch(() => undefined);
+      return;
+    }
+    void containerRef.current?.requestFullscreen().catch(() => undefined);
+  };
 
   useEffect(() => {
     const sink = sinkRef.current;
@@ -104,7 +123,7 @@ export function CoopGuestApp({ code }: { code: string }) {
             : t("coop.connecting");
 
   return (
-    <div className="coop-guest">
+    <div className="coop-guest" ref={containerRef}>
       <video ref={videoRef} className="coop-guest-video" autoPlay playsInline />
 
       {!live && (
@@ -134,9 +153,22 @@ export function CoopGuestApp({ code }: { code: string }) {
         </div>
       )}
 
-      <button type="button" className="coop-guest-leave" onClick={() => { window.location.hash = ""; window.location.reload(); }}>
-        <LogOut size={16} /> {t("coop.leave")}
-      </button>
+      <div className="coop-guest-actions">
+        {fullscreenAvailable && (
+          <button
+            type="button"
+            className="coop-guest-action"
+            onClick={toggleFullscreen}
+            aria-label={isFullscreen ? t("coop.exitFullscreen") : t("coop.fullscreen")}
+            title={isFullscreen ? t("coop.exitFullscreen") : t("coop.fullscreen")}
+          >
+            {isFullscreen ? <Minimize size={16} /> : <Maximize size={16} />}
+          </button>
+        )}
+        <button type="button" className="coop-guest-action" onClick={() => { window.location.hash = ""; window.location.reload(); }}>
+          <LogOut size={16} /> {t("coop.leave")}
+        </button>
+      </div>
     </div>
   );
 }

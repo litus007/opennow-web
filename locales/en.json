@@ -27,6 +27,8 @@
     "joinHint": "Waiting for the host...",
     "startAudio": "Tap to start",
     "controller": "Controller connected",
+    "fullscreen": "Full screen",
+    "exitFullscreen": "Exit full screen",
     "leave": "Leave"
   },
   "common": {

@@ -1,6 +1,7 @@
 import type { CoopGuestInfo, CoopPadState, CoopServerMessage, CoopSignalData } from "@shared/coop";
 
 import { createCoopPads, type CoopPad, type CoopPads } from "./coopPads";
+import { COOP_MAX_AUDIO_BITRATE, COOP_MAX_VIDEO_BITRATE, limitSender } from "./senderLimits";
 
 /**
  * The host side of local co-op. The host keeps the NVIDIA session and its
@@ -40,6 +41,7 @@ interface GuestPeer {
   pad: CoopPad | null;
   slot: number;
   connected: boolean;
+  applyBitrateCaps: () => void;
 }
 
 function defaultPeer(): RTCPeerConnection {
@@ -103,9 +105,14 @@ export function startCoopHost(options: CoopHostOptions): CoopHost {
     const pad = pads.padFor(slot);
     pad?.setActive(true);
 
-    for (const track of options.stream.getTracks()) {
-      connection.addTrack(track, options.stream);
-    }
+    // The guest watches over Wi-Fi, so every sender gets a bitrate ceiling.
+    const senders = options.stream.getTracks().map((track) => connection.addTrack(track, options.stream));
+    const applyBitrateCaps = (): void => {
+      for (const sender of senders) {
+        const maxBitrate = sender.track?.kind === "audio" ? COOP_MAX_AUDIO_BITRATE : COOP_MAX_VIDEO_BITRATE;
+        void limitSender(sender, maxBitrate);
+      }
+    };
 
     const channel = connection.createDataChannel("input", { ordered: false, maxRetransmits: 0 });
     channel.onmessage = (event) => {
@@ -120,16 +127,19 @@ export function startCoopHost(options: CoopHostOptions): CoopHost {
       const entry = guests.get(peer.id);
       if (!entry) return;
       entry.connected = connection.connectionState === "connected";
+      // The encodings only exist once the browser has negotiated.
+      if (entry.connected) applyBitrateCaps();
       refreshGuests();
       emit({ status: [...guests.values()].some((guest) => guest.connected) ? "live" : "waiting" });
     };
 
-    guests.set(peer.id, { peer, connection, pad, slot, connected: false });
+    guests.set(peer.id, { peer, connection, pad, slot, connected: false, applyBitrateCaps });
     refreshGuests();
 
     void (async () => {
       const offer = await connection.createOffer();
       await connection.setLocalDescription(offer);
+      applyBitrateCaps();
       sendSignal(peer.id, { kind: "offer", sdp: offer.sdp ?? "" });
     })().catch(() => {
       detachGuest(peer.id);
@@ -169,7 +179,10 @@ export function startCoopHost(options: CoopHostOptions): CoopHost {
       if (!entry) return;
       const data = message.data;
       if (data.kind === "answer") {
-        void entry.connection.setRemoteDescription({ type: "answer", sdp: data.sdp });
+        void entry.connection
+          .setRemoteDescription({ type: "answer", sdp: data.sdp })
+          .then(() => entry.applyBitrateCaps())
+          .catch(() => undefined);
       } else if (data.kind === "ice" && data.candidate) {
         void entry.connection.addIceCandidate(data.candidate).catch(() => undefined);
       }

@@ -27,6 +27,8 @@
     "joinHint": "Esperant l'amfitrió…",
     "startAudio": "Toca per començar",
     "controller": "Mando connectat",
+    "fullscreen": "Pantalla completa",
+    "exitFullscreen": "Surt de pantalla completa",
     "leave": "Surt"
   },
   "common": {
