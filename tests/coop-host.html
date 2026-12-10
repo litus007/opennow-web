@@ -1,0 +1,38 @@
+<!doctype html>
+<html>
+  <head><meta charset="utf-8" /><title>Co-op test host</title></head>
+  <body>
+    <h1 id="code">waiting</h1>
+    <p id="status">idle</p>
+    <script type="module">
+      // The browser test uses this page as the host: a canvas stands in for the
+      // game screen, so a guest has real video to receive.
+      import { startCoopHost } from "/src/client/platforms/coop/coopHost.ts";
+
+      const canvas = document.createElement("canvas");
+      canvas.width = 320;
+      canvas.height = 180;
+      const context = canvas.getContext("2d");
+      setInterval(() => {
+        context.fillStyle = "#1a2a3a";
+        context.fillRect(0, 0, 320, 180);
+      }, 100);
+
+      const base = `${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/api/coop`;
+      window.__hostErrors = [];
+      window.__hostState = null;
+
+      startCoopHost({
+        stream: canvas.captureStream(10),
+        url: base,
+        name: "Test host",
+        onState: (state) => {
+          window.__hostState = state;
+          if (state.code) document.getElementById("code").textContent = state.code;
+          document.getElementById("status").textContent = state.status;
+          if (state.status === "error") window.__hostErrors.push(state.message ?? "error");
+        },
+      });
+    </script>
+  </body>
+</html>

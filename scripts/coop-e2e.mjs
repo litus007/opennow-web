@@ -1,0 +1,284 @@
+/**
+ * Browser test for local co-op.
+ *
+ * One page is the host: a canvas plays the game screen and the real co-op host
+ * code shares it. Another page is the guest: the real client page of a guest.
+ * The test gives the guest a simulated controller and then reads the pads of
+ * the host, which is where the game would read them.
+ *
+ * Run it with `node scripts/coop-e2e.mjs` (or `bun scripts/coop-e2e.mjs`).
+ * It starts its own server and its own browser window, and closes both.
+ */
+import { spawn } from "node:child_process";
+import { existsSync } from "node:fs";
+import { mkdtemp, rm } from "node:fs/promises";
+import { createServer } from "node:net";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+
+const START_TIMEOUT_MS = 60_000;
+const GUEST_TIMEOUT_MS = 30_000;
+const PAD_TIMEOUT_MS = 20_000;
+
+const BROWSER_CANDIDATES = [
+  process.env.COOP_E2E_BROWSER,
+  "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe",
+  "C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe",
+  "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
+  "/usr/bin/google-chrome",
+  "/usr/bin/chromium",
+  "/usr/bin/chromium-browser",
+  "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+].filter(Boolean);
+
+const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
+
+function findBrowser() {
+  for (const path of BROWSER_CANDIDATES) {
+    if (existsSync(path)) return path;
+  }
+  throw new Error("No Chrome or Edge found. Set COOP_E2E_BROWSER to the browser path.");
+}
+
+async function freePort() {
+  const probe = createServer();
+  await new Promise((done, fail) => probe.once("error", fail).listen(0, "127.0.0.1", done));
+  const { port } = probe.address();
+  await new Promise((done) => probe.close(done));
+  return port;
+}
+
+async function waitFor(check, timeoutMs, label) {
+  const deadline = Date.now() + timeoutMs;
+  let last;
+  while (Date.now() < deadline) {
+    try {
+      last = await check();
+      if (last) return last;
+    } catch (error) {
+      last = error.message;
+    }
+    await sleep(200);
+  }
+  throw new Error(`Timed out waiting for ${label}. Last: ${JSON.stringify(last)}`);
+}
+
+/** A small client for the browser's debugging protocol. */
+class Cdp {
+  constructor(socket) {
+    this.socket = socket;
+    this.nextId = 1;
+    this.pending = new Map();
+    socket.addEventListener("message", (event) => {
+      const message = JSON.parse(event.data);
+      const entry = message.id ? this.pending.get(message.id) : null;
+      if (!entry) return;
+      this.pending.delete(message.id);
+      if (message.error) entry.fail(new Error(message.error.message));
+      else entry.done(message.result);
+    });
+  }
+
+  static async connect(wsUrl) {
+    const socket = new WebSocket(wsUrl);
+    await new Promise((done, fail) => {
+      socket.addEventListener("open", done, { once: true });
+      socket.addEventListener("error", () => fail(new Error("DevTools socket failed")), { once: true });
+    });
+    return new Cdp(socket);
+  }
+
+  send(method, params = {}) {
+    const id = this.nextId++;
+    return new Promise((done, fail) => {
+      this.pending.set(id, { done, fail });
+      this.socket.send(JSON.stringify({ id, method, params }));
+    });
+  }
+
+  async evaluate(expression) {
+    const answer = await this.send("Runtime.evaluate", {
+      expression,
+      awaitPromise: true,
+      returnByValue: true,
+    });
+    if (answer.exceptionDetails) {
+      throw new Error(answer.exceptionDetails.exception?.description ?? "Page error");
+    }
+    return answer.result?.value;
+  }
+
+  close() {
+    try {
+      this.socket.close();
+    } catch {
+      // Already closed.
+    }
+  }
+}
+
+async function openPage(browserUrl, url) {
+  const base = browserUrl.replace(/^ws:\/\//, "http://").replace(/\/devtools\/browser\/.*$/, "");
+  const response = await fetch(`${base}/json/new?${encodeURIComponent(url)}`, { method: "PUT" });
+  if (!response.ok) throw new Error(`Could not open a page: ${response.status}`);
+  const target = await response.json();
+  const cdp = await Cdp.connect(target.webSocketDebuggerUrl);
+  await cdp.send("Runtime.enable");
+  await cdp.send("Page.enable");
+  return { cdp, id: target.id, base };
+}
+
+/** A real click, so the page gets the user gesture it needs to play sound. */
+async function clickAt(page, x, y) {
+  await page.cdp.send("Input.dispatchMouseEvent", { type: "mousePressed", x, y, button: "left", clickCount: 1 });
+  await page.cdp.send("Input.dispatchMouseEvent", { type: "mouseReleased", x, y, button: "left", clickCount: 1 });
+}
+
+async function closePage(page) {
+  page.cdp.close();
+  await fetch(`${page.base}/json/close/${page.id}`).catch(() => undefined);
+}
+
+async function main() {
+  const browserPath = findBrowser();
+  const port = await freePort();
+  const base = `http://127.0.0.1:${port}`;
+  const profile = await mkdtemp(join(tmpdir(), "litsnow-coop-e2e-"));
+  const server = spawn(process.execPath, ["src/server/index.ts"], {
+    cwd: resolve(import.meta.dirname, ".."),
+    env: { ...process.env, PORT: String(port), SESSION_SECRET: "0123456789abcdef0123456789abcdef" },
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+  let serverLog = "";
+  server.stdout.on("data", (chunk) => {
+    serverLog += chunk;
+  });
+  server.stderr.on("data", (chunk) => {
+    serverLog += chunk;
+  });
+
+  const browser = spawn(browserPath, [
+    "--headless=new",
+    "--disable-gpu",
+    "--no-first-run",
+    "--no-default-browser-check",
+    "--remote-debugging-port=0",
+    `--user-data-dir=${profile}`,
+    "about:blank",
+  ], { stdio: ["ignore", "ignore", "pipe"] });
+
+  let browserUrl = "";
+  browser.stderr.on("data", (chunk) => {
+    const match = /DevTools listening on (ws:\/\/\S+)/.exec(String(chunk));
+    if (match) browserUrl = match[1];
+  });
+
+  const cleanup = async () => {
+    try {
+      browser.kill();
+    } catch {}
+    try {
+      server.kill();
+    } catch {}
+    await rm(profile, { recursive: true, force: true }).catch(() => undefined);
+  };
+
+  let host;
+  let guest;
+  try {
+    await waitFor(async () => (await fetch(`${base}/api/health`)).ok, START_TIMEOUT_MS, "the server");
+    await waitFor(() => browserUrl || false, START_TIMEOUT_MS, "the browser");
+
+    host = await openPage(browserUrl, `${base}/tests/coop-host.html`);
+    const code = await waitFor(async () => {
+      const value = await host.cdp.evaluate("document.getElementById('code')?.textContent ?? ''");
+      return value && value !== "waiting" ? value : false;
+    }, START_TIMEOUT_MS, "the host room code");
+
+    guest = await openPage(browserUrl, `${base}/#coop=${code}`);
+    await waitFor(
+      () => guest.cdp.evaluate("Boolean(document.querySelector('.sv-touch'))"),
+      GUEST_TIMEOUT_MS,
+      "the guest to see the stream",
+    );
+
+    // A controller plugged into the guest: A pressed and the right stick to the side.
+    await guest.cdp.evaluate(`(() => {
+      const pad = {
+        id: "Simulated Controller (STANDARD GAMEPAD)",
+        index: 0,
+        connected: true,
+        mapping: "standard",
+        timestamp: 0,
+        axes: [0, 0, 0.75, 0],
+        buttons: Array.from({ length: 17 }, () => ({ pressed: false, touched: false, value: 0 })),
+      };
+      pad.buttons[0] = { pressed: true, touched: true, value: 1 };
+      navigator.getGamepads = () => [pad];
+      return true;
+    })()`);
+
+    const pad = await waitFor(async () => {
+      const found = await host.cdp.evaluate(`(() => {
+        const pads = [...navigator.getGamepads()].filter((candidate) => candidate && candidate.id.includes("co-op"));
+        const pad = pads.find((candidate) => candidate.buttons[0]?.pressed === true);
+        if (!pad) return null;
+        return { index: pad.index, a: true, axis: pad.axes[2], pads: pads.length };
+      })()`);
+      return found ?? false;
+    }, PAD_TIMEOUT_MS, "the button to reach the host");
+
+    // Browsers may hold the picture until the page gets a click. A person taps
+    // the screen once; so does the test.
+    let nudged = false;
+    const guestVideo = await waitFor(async () => {
+      const width = await guest.cdp.evaluate("(() => { const v = document.querySelector('video'); return v ? v.videoWidth : 0; })()");
+      if (width > 0) return width;
+      if (!nudged) {
+        nudged = true;
+        await clickAt(guest, 40, 40);
+        await guest.cdp.evaluate("document.querySelector('video')?.play().catch(() => undefined)");
+      }
+      return false;
+    }, PAD_TIMEOUT_MS, "a video frame on the guest").catch(() => 0);
+    const badge = await guest.cdp.evaluate("document.querySelector('.coop-pad-badge')?.textContent?.trim() ?? null");
+    const hostState = await host.cdp.evaluate("window.__hostState?.status ?? null");
+    const hostErrors = await host.cdp.evaluate("window.__hostErrors ?? []");
+
+    const problems = [];
+    // A guest gets one of the free slots after the host's own pad (slot 0). A
+    // rejoin can land on another slot, so any of 1 to 3 is correct.
+    if (!(pad.index >= 1 && pad.index <= 3)) problems.push(`the guest pad is controller ${pad.index}, outside 1 to 3`);
+    if (Math.abs(pad.axis - 0.75) > 0.05) problems.push(`the axis arrived as ${pad.axis}, not 0.75`);
+    if (!(guestVideo > 0)) problems.push("the guest never received a video frame");
+    if (!badge) problems.push("the guest page did not show the controller badge");
+    if (hostState !== "live") problems.push(`the host is ${hostState}, not live`);
+    if (hostErrors.length > 0) problems.push(`host errors: ${hostErrors.join(", ")}`);
+
+    console.log(JSON.stringify({
+      room: code,
+      guestVideoWidth: guestVideo,
+      hostState,
+      guestBadge: badge,
+      pad,
+      problems,
+    }, null, 2));
+
+    if (problems.length > 0) {
+      process.exitCode = 1;
+      console.error("Co-op browser test failed.");
+    } else {
+      console.log("Co-op browser test passed.");
+    }
+  } catch (error) {
+    process.exitCode = 1;
+    console.error("Co-op browser test failed:", error.message);
+    if (serverLog) console.error(serverLog.split("\n").slice(-15).join("\n"));
+  } finally {
+    if (host) await closePage(host);
+    if (guest) await closePage(guest);
+    await cleanup();
+  }
+}
+
+await main();

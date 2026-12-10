@@ -19,6 +19,7 @@
     "start": "tsx src/server/index.ts",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
+    "test:coop": "node scripts/coop-e2e.mjs",
     "test:load": "node scripts/load-test.mjs"
   },
   "dependencies": {
