@@ -534,6 +534,7 @@ export function App(): JSX.Element {
     loginError,
     setLoginError,
     qrLoginChallenge,
+    qrWaitSeconds,
     isInitializing,
     startupStatusMessage,
     startupRefreshNotice,
@@ -3966,6 +3967,7 @@ export function App(): JSX.Element {
           isInitializing={isInitializing}
           statusMessage={startupStatusMessage}
           qrLoginChallenge={qrLoginChallenge}
+          qrWaitSeconds={qrWaitSeconds}
           isQrLoginPending={activeLoginMode === "qr" && !qrLoginChallenge}
         />
         {releaseHighlightsPayload && (

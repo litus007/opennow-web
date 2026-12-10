@@ -190,6 +190,7 @@
     },
     "qr": {
       "title": "Escaneja per iniciar sessió",
+      "rateLimitedWait": "El servidor d'inici de sessió ha demanat una pausa. Esperant {{seconds}} s.",
       "preparing": "S'està preparant l'inici de sessió per QR",
       "preparingDescription": "S'està sol·licitant un codi d'inici de sessió...",
       "description": "Escaneja amb el telèfon i aprova la sol·licitud d'inici de sessió. Litsnow continuarà automàticament.",

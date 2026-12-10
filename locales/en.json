@@ -191,6 +191,7 @@
     "qr": {
       "title": "Scan to sign in",
       "preparing": "Preparing QR login",
+      "rateLimitedWait": "The sign-in server asked for a pause. Waiting {{seconds}} s.",
       "preparingDescription": "Requesting a sign-in code...",
       "description": "Scan with your phone, then approve the sign-in request. Litsnow will continue automatically.",
       "alt": "Login QR code",

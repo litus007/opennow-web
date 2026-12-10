@@ -21,6 +21,8 @@ export interface LoginScreenProps {
   isInitializing?: boolean;
   statusMessage?: string;
   qrLoginChallenge?: AuthDeviceLoginChallenge | null;
+  /** Seconds left of a pause the sign-in server asked for; 0 hides the line. */
+  qrWaitSeconds?: number;
   isQrLoginPending?: boolean;
 }
 
@@ -35,6 +37,7 @@ export function LoginScreen({
   isInitializing = false,
   statusMessage,
   qrLoginChallenge,
+  qrWaitSeconds = 0,
   isQrLoginPending = false,
 }: LoginScreenProps): JSX.Element {
   const { t } = useTranslation();
@@ -218,6 +221,11 @@ export function LoginScreen({
                   {qrLoginChallenge ? t("auth.qr.description") : t("auth.qr.preparingDescription")}
                 </p>
                 {qrLoginChallenge && <code>{qrLoginChallenge.userCode}</code>}
+                {qrWaitSeconds > 0 && (
+                  <p className="login-qr-wait">
+                    {t("auth.qr.rateLimitedWait", { seconds: qrWaitSeconds })}
+                  </p>
+                )}
               </div>
               <button
                 className="login-secondary-button"

@@ -9,7 +9,7 @@ import type {
   Settings,
 } from "@shared/gfn";
 
-import { NetworkError } from "../api";
+import { NetworkError, rateLimitWaitSeconds } from "../api";
 import { getEnabledSessionProxyUrl } from "../lib/sessionProxy";
 import type { RuntimeSnapshot } from "../lib/runtimeSnapshot";
 import { loadRuntimeSnapshot } from "../lib/runtimeSnapshot";
@@ -70,6 +70,8 @@ export interface AuthSessionApi {
   loginError: string | null;
   setLoginError: Dispatch<SetStateAction<string | null>>;
   qrLoginChallenge: AuthDeviceLoginChallenge | null;
+  /** Seconds left of a pause the sign-in server asked for; 0 when there is none. */
+  qrWaitSeconds: number;
   isInitializing: boolean;
   startupStatusMessage: string;
   startupRefreshNotice: { tone: "success" | "warn"; text: string } | null;
@@ -115,6 +117,7 @@ export function useAuthSession({
   const [activeLoginMode, setActiveLoginMode] = useState<"oauth" | "qr" | null>(null);
   const [loginError, setLoginError] = useState<string | null>(null);
   const [qrLoginChallenge, setQrLoginChallenge] = useState<AuthDeviceLoginChallenge | null>(null);
+  const [qrWaitSeconds, setQrWaitSeconds] = useState(0);
   const [isInitializing, setIsInitializing] = useState(true);
   const [startupStatusMessage, setStartupStatusMessage] = useState(() => t("auth.status.restoringSavedSession"));
   const [startupRefreshNotice, setStartupRefreshNotice] = useState<{
@@ -263,6 +266,7 @@ export function useAuthSession({
       void window.openNow.cancelDeviceLogin({ attemptId: qrLoginChallenge.attemptId });
     }
     setQrLoginChallenge(null);
+    setQrWaitSeconds(0);
 
     try {
       const challenge = await window.openNow.startDeviceLogin({ providerIdpId: providerIdpId || undefined });
@@ -280,10 +284,25 @@ export function useAuthSession({
           return;
         }
 
-        const result = await window.openNow.pollDeviceLogin({
-          attemptId: challenge.attemptId,
-          deviceCode: challenge.deviceCode,
-        });
+        let result: Awaited<ReturnType<typeof window.openNow.pollDeviceLogin>>;
+        try {
+          result = await window.openNow.pollDeviceLogin({
+            attemptId: challenge.attemptId,
+            deviceCode: challenge.deviceCode,
+          });
+        } catch (error) {
+          const waitSeconds = rateLimitWaitSeconds(error);
+          if (waitSeconds === null) throw error;
+          // The server asked for a pause: count it down on the QR panel and
+          // keep the same challenge alive instead of failing the sign-in.
+          for (let left = waitSeconds; left > 0; left -= 1) {
+            if (qrLoginAttemptRef.current !== attemptId) return;
+            setQrWaitSeconds(left);
+            await sleep(1_000);
+          }
+          setQrWaitSeconds(0);
+          continue;
+        }
         if (qrLoginAttemptRef.current !== attemptId) {
           return;
         }
@@ -329,6 +348,7 @@ export function useAuthSession({
     } finally {
       if (qrLoginAttemptRef.current === attemptId) {
         setQrLoginChallenge(null);
+        setQrWaitSeconds(0);
         setIsLoggingIn(false);
         setActiveLoginMode(null);
         completingQrLoginRef.current = false;
@@ -462,6 +482,7 @@ export function useAuthSession({
     loginError,
     setLoginError,
     qrLoginChallenge,
+    qrWaitSeconds,
     isInitializing,
     startupStatusMessage,
     startupRefreshNotice,
