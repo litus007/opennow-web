@@ -2,9 +2,9 @@ import { useEffect, useRef, useState } from "react";
 import { Check, Copy, Users, X } from "lucide-react";
 
 import { startCoopHost, type CoopHostState } from "../../platforms/coop/coopHost";
-import { coopQualityFromStream } from "../../platforms/coop/coopQuality";
 import type { StreamDiagnosticsStore } from "../../utils/streamDiagnosticsStore";
-import { useStreamDiagnosticsSelector } from "../../utils/streamDiagnosticsStore";
+import { useStreamDiagnosticsStore } from "../../utils/streamDiagnosticsStore";
+import { getStreamHealthSummary } from "../../utils/streamHealthSummary";
 import { useTranslation } from "../../i18n";
 
 interface CoopPanelProps {
@@ -28,12 +28,9 @@ export function coopGuestLink(code: string): string {
 
 export function CoopPanel({ getStream, diagnosticsStore, onClose }: CoopPanelProps) {
   const { t } = useTranslation();
-  const hostLink = useStreamDiagnosticsSelector(
-    diagnosticsStore,
-    (stats) => ({ rttMs: stats.rttMs, packetLossPercent: stats.packetLossPercent }),
-    (previous, next) => previous.rttMs === next.rttMs && previous.packetLossPercent === next.packetLossPercent,
-  );
-  const hostQuality = coopQualityFromStream(hostLink);
+  // The host's own link uses the same summary as the chip in the stream.
+  const hostHealth = getStreamHealthSummary(useStreamDiagnosticsStore(diagnosticsStore));
+  const hostQuality = hostHealth.tier === "connecting" ? null : hostHealth.tier;
   const [stream] = useState<MediaStream | null>(() => getStream());
   const [state, setState] = useState<CoopHostState>({ status: "connecting", code: null, guests: [] });
   const [copied, setCopied] = useState(false);

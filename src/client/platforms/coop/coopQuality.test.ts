@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 
 import {
   classifyCoopQuality,
-  coopQualityFromStream,
   EMPTY_POOR_TRACKER,
   trackCoopPoorLink,
   pickCoopStats,
@@ -88,13 +87,6 @@ describe("coop link quality", () => {
 
     expect(sample.lossPercent).toBe(0);
     expect(classifyCoopQuality(sample)).toBe("good");
-  });
-
-  it("reads the host's own link from its stream numbers", () => {
-    expect(coopQualityFromStream({ rttMs: 0, packetLossPercent: 0 })).toBeNull();
-    expect(coopQualityFromStream({ rttMs: 20, packetLossPercent: 0 })).toBe("good");
-    expect(coopQualityFromStream({ rttMs: 40, packetLossPercent: 2.5 })).toBe("fair");
-    expect(coopQualityFromStream({ rttMs: 0, packetLossPercent: 6 })).toBe("poor");
   });
 
   it("warns the host only after the link stays bad for a while", () => {
