@@ -391,8 +391,8 @@ async function main() {
       30_000,
       "the panel's own-link line",
     );
-    const ownLinkText = await panel.cdp.evaluate(
-      "document.querySelector('.coop-own-link')?.textContent?.trim() ?? null",
+    const ownLinkLabel = await panel.cdp.evaluate(
+      "document.querySelector('.coop-own-link .coop-label')?.textContent?.trim() ?? null",
     );
     await panel.cdp.evaluate(`(() => {
       const current = window.__panelStore.getSnapshot();
@@ -406,9 +406,9 @@ async function main() {
     );
 
     const problems = [];
+    // The wait above already fails when the line never turns poor.
     if (ownLinkGood !== "good") problems.push(`the panel's own link starts as ${ownLinkGood}, not good`);
-    if (!ownLinkText) problems.push("the panel shows no own-link line");
-    if (ownLinkPoor !== "poor") problems.push(`the panel's own link stays ${ownLinkPoor}, not poor`);
+    if (!ownLinkLabel) problems.push("the panel shows no own-link label");
     if (remaining.id === firstGuestId) problems.push("the host dropped the second guest, not the first");
     if (!remainingQuality) problems.push("the remaining guest lost its link quality");
     const remainingBadge = await guestQualityLevel(secondGuest).catch(() => null);
@@ -456,7 +456,7 @@ async function main() {
       guestBadges: { first: firstBadge, firstText: firstBadgeText, second: secondBadge, secondText: secondBadgeText },
       slowGuests: slowGuests.map((entry) => ({ name: entry.name, slot: entry.slot, quality: entry.quality, slow: entry.slow })),
       remainingGuest: { id: remaining.id, quality: remainingQuality },
-      ownLink: { first: ownLinkGood, text: ownLinkText, afterBadNumbers: ownLinkPoor },
+      ownLink: { first: ownLinkGood, label: ownLinkLabel, afterBadNumbers: ownLinkPoor },
       problems,
     }, null, 2));
 
