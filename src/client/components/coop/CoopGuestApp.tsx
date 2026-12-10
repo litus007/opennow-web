@@ -3,6 +3,7 @@ import { Gamepad2, LogOut, Maximize, Minimize } from "lucide-react";
 
 import { COOP_INPUT_INTERVAL_MS, type CoopPadState } from "@shared/coop";
 import { startCoopGuest, type CoopGuestState } from "../../platforms/coop/coopGuest";
+import type { CoopQuality } from "../../platforms/coop/coopQuality";
 import { findPhysicalPad, readPadState } from "../../platforms/coop/guestInput";
 import type { GamepadSink } from "../../platforms/touch/virtualGamepad";
 import { TouchControls } from "../stream/TouchControls";
@@ -51,6 +52,7 @@ export function CoopGuestApp({ code }: { code: string }) {
   const [state, setState] = useState<CoopGuestState>({ status: "connecting" });
   const [started, setStarted] = useState(false);
   const [hasPad, setHasPad] = useState(false);
+  const [quality, setQuality] = useState<CoopQuality | null>(null);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const fullscreenAvailable = typeof document !== "undefined"
     && document.fullscreenEnabled !== false
@@ -78,6 +80,7 @@ export function CoopGuestApp({ code }: { code: string }) {
       url: coopRelayUrl(),
       name: `Guest ${Math.random().toString(36).slice(2, 5)}`,
       onState: setState,
+      onQuality: setQuality,
       onStream: (stream) => {
         const video = videoRef.current;
         if (!video) return;
@@ -150,6 +153,13 @@ export function CoopGuestApp({ code }: { code: string }) {
       {live && hasPad && (
         <div className="coop-pad-badge" role="status">
           <Gamepad2 size={14} /> {t("coop.controller")}
+        </div>
+      )}
+
+      {live && quality && (
+        <div className={`coop-guest-quality is-${quality}`} role="status" aria-live="polite">
+          <i aria-hidden="true" />
+          {t(`coop.quality.${quality}`)}
         </div>
       )}
 

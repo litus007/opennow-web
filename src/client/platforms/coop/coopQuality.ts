@@ -24,6 +24,7 @@ export function classifyCoopQuality(sample: CoopQualitySample): CoopQuality {
 export interface CoopRawStats {
   packetsLost?: number;
   packetsSent?: number;
+  packetsReceived?: number;
   roundTripTime?: number;
   bytesSent?: number;
   timestamp?: number;
@@ -37,6 +38,11 @@ export interface CoopStatEntry extends CoopRawStats {
   mediaType?: string;
   /** Points back to the outbound stat this remote report describes. */
   localId?: string;
+  packetsReceived?: number;
+  /** Round-trip time of the chosen pair, in seconds. */
+  currentRoundTripTime?: number;
+  state?: string;
+  nominated?: boolean;
 }
 
 const isVideo = (entry: CoopStatEntry): boolean => (entry.kind ?? entry.mediaType) === "video";
@@ -59,6 +65,35 @@ export function pickCoopStats(entries: CoopStatEntry[]): { sent: CoopRawStats; r
       ? { packetsLost: videoRemote.packetsLost, roundTripTime: videoRemote.roundTripTime, timestamp: videoRemote.timestamp }
       : {},
   };
+}
+
+/**
+ * Picks the counters a guest needs: the video it receives and the round-trip
+ * time of the pair in use. Its audio has a report of its own and is ignored.
+ */
+export function pickGuestCoopStats(entries: CoopStatEntry[]): { received: CoopRawStats; rttMs: number } {
+  const inbound = entries.find((entry) => entry.type === "inbound-rtp" && isVideo(entry));
+  const pair = entries.find((entry) => entry.type === "candidate-pair" && entry.state === "succeeded")
+    ?? entries.find((entry) => entry.type === "candidate-pair" && entry.nominated === true);
+  return {
+    received: inbound ? { packetsReceived: inbound.packetsReceived, packetsLost: inbound.packetsLost } : {},
+    rttMs: Math.round((pair?.currentRoundTripTime ?? 0) * 1000),
+  };
+}
+
+/**
+ * A guest measures loss against what it should have received: the packets that
+ * arrived plus the ones that did not.
+ */
+export function readGuestQuality(
+  current: CoopRawStats,
+  previous: CoopRawStats | undefined,
+  rttMs: number,
+): CoopQualitySample {
+  const received = Math.max(0, (current.packetsReceived ?? 0) - (previous?.packetsReceived ?? 0));
+  const lost = Math.max(0, (current.packetsLost ?? 0) - (previous?.packetsLost ?? 0));
+  const total = received + lost;
+  return { lossPercent: total > 0 ? (lost / total) * 100 : 0, rttMs };
 }
 
 /**

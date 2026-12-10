@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest";
 
-import { classifyCoopQuality, pickCoopStats, readCoopQuality, type CoopStatEntry } from "./coopQuality";
+import {
+  classifyCoopQuality,
+  pickCoopStats,
+  pickGuestCoopStats,
+  readCoopQuality,
+  readGuestQuality,
+  type CoopStatEntry,
+} from "./coopQuality";
 
 describe("coop link quality", () => {
   it("calls a quiet link good", () => {
@@ -53,6 +60,31 @@ describe("coop link quality", () => {
 
     expect(remote.packetsLost).toBeUndefined();
     expect(readCoopQuality({ packetsSent: 0 }).lossPercent).toBe(0);
+  });
+
+  it("reads the video a guest receives and the delay of the pair in use", () => {
+    const entries: CoopStatEntry[] = [
+      { id: "I-A", type: "inbound-rtp", kind: "audio", packetsReceived: 100, packetsLost: 80 },
+      { id: "I-V", type: "inbound-rtp", kind: "video", packetsReceived: 900, packetsLost: 100 },
+      { id: "P-OLD", type: "candidate-pair", state: "failed", currentRoundTripTime: 0.5 },
+      { id: "P-OK", type: "candidate-pair", state: "succeeded", currentRoundTripTime: 0.02 },
+    ];
+
+    const { received, rttMs } = pickGuestCoopStats(entries);
+    const sample = readGuestQuality(received, { packetsReceived: 450, packetsLost: 50 }, rttMs);
+
+    expect(received.packetsReceived).toBe(900);
+    expect(rttMs).toBe(20);
+    // 50 lost out of 450 + 50 since the last report.
+    expect(sample.lossPercent).toBeCloseTo(10);
+    expect(classifyCoopQuality(sample)).toBe("poor");
+  });
+
+  it("calls a guest link good when nothing is lost", () => {
+    const sample = readGuestQuality({ packetsReceived: 300, packetsLost: 0 }, { packetsReceived: 100, packetsLost: 0 }, 25);
+
+    expect(sample.lossPercent).toBe(0);
+    expect(classifyCoopQuality(sample)).toBe("good");
   });
 
   it("reports no loss when nothing was sent yet", () => {

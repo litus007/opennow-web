@@ -1,5 +1,17 @@
 import type { CoopErrorCode, CoopPadState, CoopServerMessage, CoopSignalData } from "@shared/coop";
 
+import {
+  classifyCoopQuality,
+  pickGuestCoopStats,
+  readGuestQuality,
+  type CoopQuality,
+  type CoopRawStats,
+  type CoopStatEntry,
+} from "./coopQuality";
+
+/** How often the guest looks at its own connection. */
+const QUALITY_SAMPLE_MS = 3_000;
+
 /**
  * The guest side of local co-op. A guest has no NVIDIA account: it receives the
  * host's screen over a direct connection and sends its controller back on a
@@ -20,6 +32,8 @@ export interface CoopGuestOptions {
   name?: string;
   onStream?: (stream: MediaStream | null) => void;
   onState?: (state: CoopGuestState) => void;
+  /** Called when the quality of this guest's own link changes. */
+  onQuality?: (quality: CoopQuality) => void;
   createPeer?: () => RTCPeerConnection;
   createSocket?: (url: string) => WebSocket;
 }
@@ -43,9 +57,12 @@ export function startCoopGuest(options: CoopGuestOptions): CoopGuest {
   let connection: RTCPeerConnection | null = null;
   let channel: RTCDataChannel | null = null;
   let hostId: string | null = null;
+  let selfId: string | null = null;
   let closed = false;
 
   const emit = (next: CoopGuestState): void => {
+    // A closed guest is the old one of a remount: it must not speak for the new.
+    if (closed) return;
     state = next;
     options.onState?.(next);
   };
@@ -70,7 +87,10 @@ export function startCoopGuest(options: CoopGuestOptions): CoopGuest {
     };
     peer.ondatachannel = (event) => {
       channel = event.channel;
-      channel.onopen = () => emit({ status: "live" });
+      channel.onopen = () => {
+        emit({ status: "live" });
+        startQualitySampling();
+      };
       channel.onclose = () => {
         if (state.status !== "error") emit({ status: "closed" });
       };
@@ -81,6 +101,7 @@ export function startCoopGuest(options: CoopGuestOptions): CoopGuest {
     };
     peer.onconnectionstatechange = () => {
       if (peer.connectionState === "failed") {
+        stopQualitySampling();
         emit({ status: "error", message: "The direct connection failed. Are both devices on the same network?" });
       }
     };
@@ -93,9 +114,47 @@ export function startCoopGuest(options: CoopGuestOptions): CoopGuest {
     })().catch(() => emit({ status: "error", message: "Could not answer the host." }));
   };
 
+  let qualityTimer: number | undefined;
+  let previousStats: CoopRawStats | undefined;
+  let quality: CoopQuality | undefined;
+
+  /** Reads this guest's own connection: the video it receives and the delay. */
+  const sampleQuality = async (): Promise<void> => {
+    if (!connection) return;
+    let report: RTCStatsReport;
+    try {
+      report = await connection.getStats();
+    } catch {
+      return;
+    }
+    const entries: CoopStatEntry[] = [];
+    report.forEach((item) => {
+      entries.push(item as unknown as CoopStatEntry);
+    });
+    const { received, rttMs } = pickGuestCoopStats(entries);
+    const next = classifyCoopQuality(readGuestQuality(received, previousStats, rttMs));
+    previousStats = received;
+    if (next !== quality) {
+      quality = next;
+      options.onQuality?.(next);
+    }
+  };
+
+  const startQualitySampling = (): void => {
+    if (qualityTimer !== undefined) return;
+    qualityTimer = window.setInterval(() => void sampleQuality(), QUALITY_SAMPLE_MS);
+  };
+
+  const stopQualitySampling = (): void => {
+    if (qualityTimer === undefined) return;
+    window.clearInterval(qualityTimer);
+    qualityTimer = undefined;
+  };
+
   const handleMessage = (message: CoopServerMessage): void => {
     if (message.t === "joined") {
       hostId = message.hostId;
+      selfId = message.selfId;
       emit({ status: "waiting" });
     } else if (message.t === "signal") {
       if (message.data.kind === "offer") {
@@ -103,7 +162,11 @@ export function startCoopGuest(options: CoopGuestOptions): CoopGuest {
       } else if (message.data.kind === "ice" && message.data.candidate && connection) {
         void connection.addIceCandidate(message.data.candidate).catch(() => undefined);
       }
-    } else if (message.t === "room-closed" || message.t === "peer-leave") {
+    } else if (message.t === "room-closed") {
+      emit({ status: "closed" });
+    } else if (message.t === "peer-leave" && (selfId === null || message.peerId === selfId)) {
+      // The relay tells every guest when any guest leaves. Only this guest's
+      // own leave ends its page; another guest going must not close it.
       emit({ status: "closed" });
     } else if (message.t === "error") {
       emit({ status: "error", message: message.message, code: message.code });
@@ -135,6 +198,8 @@ export function startCoopGuest(options: CoopGuestOptions): CoopGuest {
     },
     close() {
       if (closed) return;
+      stopQualitySampling();
+      emit({ status: "closed" });
       closed = true;
       try {
         channel?.close();
@@ -154,7 +219,6 @@ export function startCoopGuest(options: CoopGuestOptions): CoopGuest {
         // Already closed.
       }
       socket = null;
-      emit({ status: "closed" });
     },
   };
 }

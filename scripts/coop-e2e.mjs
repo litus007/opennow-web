@@ -128,6 +128,41 @@ async function openPage(browserUrl, url) {
   return { cdp, id: target.id, base };
 }
 
+/**
+ * Replaces the stats of the guest's own peer with fixed counters, so a test can
+ * see the reading of that page and of no other. `getStats` is looked up on the
+ * prototype at call time, so the running connection picks this up.
+ */
+async function patchGuestStats(page, bad) {
+  await page.cdp.evaluate(`(() => {
+    let tick = 0;
+    RTCPeerConnection.prototype.getStats = async () => {
+      tick += 1;
+      const entries = [
+        { id: "I-V", type: "inbound-rtp", kind: "video", packetsReceived: 100 * tick, packetsLost: ${bad ? 10 : 0} * tick },
+        { id: "I-A", type: "inbound-rtp", kind: "audio", packetsReceived: 10 * tick, packetsLost: ${bad ? 50 : 0} * tick },
+        { id: "P-OK", type: "candidate-pair", state: "succeeded", currentRoundTripTime: 0.02 },
+      ];
+      return { forEach: (callback) => entries.forEach((entry) => callback(entry)) };
+    };
+    return true;
+  })()`);
+}
+
+/** The quality line the guest page shows for its own connection. */
+function guestQualityText(page) {
+  return page.cdp.evaluate("document.querySelector('.coop-guest-quality')?.textContent?.trim() ?? null");
+}
+
+/** The level of that line, whatever language the page is in. */
+function guestQualityLevel(page) {
+  return page.cdp.evaluate(`(() => {
+    const badge = document.querySelector('.coop-guest-quality');
+    if (!badge || !badge.textContent?.trim()) return null;
+    return ['good', 'fair', 'poor'].find((level) => badge.classList.contains(\`is-\${level}\`)) ?? 'unknown';
+  })()`);
+}
+
 /** A real click, so the page gets the user gesture it needs to play sound. */
 async function clickAt(page, x, y) {
   await page.cdp.send("Input.dispatchMouseEvent", { type: "mousePressed", x, y, button: "left", clickCount: 1 });
@@ -280,13 +315,33 @@ async function main() {
     // two readings must differ. One shared reading would show the same value.
     const guests = await waitFor(async () => {
       const list = await host.cdp.evaluate("window.__hostState?.guests ?? []");
-      const ready = Array.isArray(list) && list.length === 2
-        && list.every((entry) => entry.connected && entry.quality)
-        && new Set(list.map((entry) => entry.quality)).size === 2;
-      return ready ? list : false;
+      if (!Array.isArray(list)) return false;
+      // A page may rejoin once (React in development), so keep the live ones.
+      const live = list.filter((entry) => entry.connected && entry.quality);
+      const ready = live.length === 2 && new Set(live.map((entry) => entry.quality)).size === 2;
+      return ready ? live : false;
     }, PAD_TIMEOUT_MS, "one good link and one bad link");
     const qualityBySlot = new Map(guests.map((entry) => [entry.slot, entry.quality]));
     const qualityByGuest = new Map(guests.map((entry) => [entry.id, entry.quality]));
+
+    // Each guest reads its own peer: the first gets a lossy report and the
+    // second a clean one, so their own badges must differ.
+    await patchGuestStats(guest, true);
+    await patchGuestStats(secondGuest, false);
+    // The badge may already show the real link, so wait for the reading that
+    // the patched counters must produce.
+    const firstBadge = await waitFor(
+      () => guestQualityLevel(guest).then((level) => (level === "poor" ? level : false)),
+      PAD_TIMEOUT_MS,
+      "the first guest to show a bad link of its own",
+    );
+    const secondBadge = await waitFor(
+      () => guestQualityLevel(secondGuest),
+      PAD_TIMEOUT_MS,
+      "the second guest's own link quality",
+    );
+    const firstBadgeText = await guestQualityText(guest);
+    const secondBadgeText = await guestQualityText(secondGuest);
     const hostState = await host.cdp.evaluate("window.__hostState?.status ?? null");
     // The host reads its own peer connection every few seconds.
     const quality = await waitFor(
@@ -314,6 +369,10 @@ async function main() {
     const problems = [];
     if (remaining.id === firstGuestId) problems.push("the host dropped the second guest, not the first");
     if (!remainingQuality) problems.push("the remaining guest lost its link quality");
+    const remainingBadge = await guestQualityLevel(secondGuest).catch(() => null);
+    if (remainingBadge !== secondBadge) {
+      problems.push(`the remaining guest now shows \"${remainingBadge}\", not its own \"${secondBadge}\"`);
+    }
     if (remainingQuality !== qualityByGuest.get(remaining.id)) {
       problems.push(
         `the remaining guest shows ${remainingQuality}, not the ${qualityByGuest.get(remaining.id)} it had`,
@@ -333,6 +392,9 @@ async function main() {
     if (new Set(guestIds).size !== 2) problems.push(`the host lists ${JSON.stringify(guestIds)}, not two different guests`);
     if (qualityBySlot.get(1) !== "good") problems.push(`controller 1 shows ${qualityBySlot.get(1)}, not good`);
     if (qualityBySlot.get(2) !== "poor") problems.push(`controller 2 shows ${qualityBySlot.get(2)}, not poor`);
+    if (firstBadge !== "poor") problems.push(`the first guest shows \"${firstBadge}\", not a bad link`);
+    if (secondBadge !== "good") problems.push(`the second guest shows \"${secondBadge}\", not a good link`);
+    if (!firstBadgeText || !secondBadgeText) problems.push("a guest quality line has no text");
     if (hostState !== "live") problems.push(`the host is ${hostState}, not live`);
     if (!quality) problems.push("the host never reported the link quality of the guest");
     if (hostErrors.length > 0) problems.push(`host errors: ${hostErrors.join(", ")}`);
@@ -346,6 +408,7 @@ async function main() {
       pad,
       secondPad,
       guests: guests.map((entry) => ({ id: entry.id, name: entry.name, slot: entry.slot, quality: entry.quality })),
+      guestBadges: { first: firstBadge, firstText: firstBadgeText, second: secondBadge, secondText: secondBadgeText },
       remainingGuest: { id: remaining.id, quality: remainingQuality },
       problems,
     }, null, 2));
