@@ -1,0 +1,43 @@
+<!doctype html>
+<html>
+  <head><meta charset="utf-8" /><title>Co-op panel test</title></head>
+  <body>
+    <div id="root"></div>
+    <script type="module">
+      // Opens the real co-op panel with a made-up session: the picture comes
+      // from a canvas and the numbers come from a store the test controls.
+      import { createElement } from "react";
+      import { createRoot } from "react-dom/client";
+
+      import { CoopPanel } from "/src/client/components/coop/CoopPanel.tsx";
+      import { defaultDiagnostics } from "/src/client/lib/streamDiagnostics.ts";
+      import { createStreamDiagnosticsStore } from "/src/client/utils/streamDiagnosticsStore.ts";
+      import "/src/client/styles.css";
+
+      const canvas = document.createElement("canvas");
+      canvas.width = 320;
+      canvas.height = 180;
+      const context = canvas.getContext("2d");
+      context.fillStyle = "#1a2a3a";
+      context.fillRect(0, 0, 320, 180);
+      const stream = canvas.captureStream(5);
+
+      const store = createStreamDiagnosticsStore({
+        ...defaultDiagnostics(),
+        connectionState: "connected",
+        resolution: "1280x720",
+        rttMs: 8,
+        packetLossPercent: 0,
+      });
+      window.__panelStore = store;
+
+      createRoot(document.getElementById("root")).render(
+        createElement(CoopPanel, {
+          getStream: () => stream,
+          diagnosticsStore: store,
+          onClose: () => {},
+        }),
+      );
+    </script>
+  </body>
+</html>
