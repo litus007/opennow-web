@@ -1,7 +1,14 @@
 import type { CoopGuestInfo, CoopPadState, CoopServerMessage, CoopSignalData } from "@shared/coop";
 
 import { createCoopPads, type CoopPad, type CoopPads } from "./coopPads";
-import { classifyCoopQuality, readCoopQuality, type CoopQuality, type CoopRawStats } from "./coopQuality";
+import {
+  classifyCoopQuality,
+  pickCoopStats,
+  readCoopQuality,
+  type CoopQuality,
+  type CoopRawStats,
+  type CoopStatEntry,
+} from "./coopQuality";
 import { COOP_MAX_AUDIO_BITRATE, COOP_MAX_VIDEO_BITRATE, limitSender } from "./senderLimits";
 
 /** How often the host looks at the link to each guest. */
@@ -118,20 +125,12 @@ export function startCoopHost(options: CoopHostOptions): CoopHost {
     } catch {
       return;
     }
-    let sent: CoopRawStats = {};
-    let remote: CoopRawStats = {};
+    const entries: CoopStatEntry[] = [];
     report.forEach((item) => {
-      const stat = item as unknown as Record<string, unknown>;
-      if (stat.type === "outbound-rtp" && (stat.kind === "video" || stat.mediaType === "video")) {
-        sent = { packetsSent: stat.packetsSent as number, bytesSent: stat.bytesSent as number, timestamp: stat.timestamp as number };
-      } else if (stat.type === "remote-inbound-rtp") {
-        remote = {
-          packetsLost: stat.packetsLost as number,
-          roundTripTime: stat.roundTripTime as number,
-          timestamp: stat.timestamp as number,
-        };
-      }
+      entries.push(item as unknown as CoopStatEntry);
     });
+    // Video only: the audio track has its own report and its loss is no guide.
+    const { sent, remote } = pickCoopStats(entries);
     const current: CoopRawStats = { ...sent, ...remote };
     const quality = classifyCoopQuality(readCoopQuality(current, entry.previousStats));
     entry.previousStats = current;

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { classifyCoopQuality, readCoopQuality } from "./coopQuality";
+import { classifyCoopQuality, pickCoopStats, readCoopQuality, type CoopStatEntry } from "./coopQuality";
 
 describe("coop link quality", () => {
   it("calls a quiet link good", () => {
@@ -25,6 +25,34 @@ describe("coop link quality", () => {
     expect(sample.lossPercent).toBeCloseTo(2);
     expect(sample.rttMs).toBe(80);
     expect(classifyCoopQuality(sample)).toBe("fair");
+  });
+
+  it("does not let the audio report speak for the video", () => {
+    const entries: CoopStatEntry[] = [
+      { id: "O-A", type: "outbound-rtp", kind: "audio", packetsSent: 500 },
+      { id: "O-V", type: "outbound-rtp", kind: "video", packetsSent: 900, bytesSent: 90_000 },
+      { id: "R-A", type: "remote-inbound-rtp", localId: "O-A", packetsLost: 300, roundTripTime: 200 },
+      { id: "R-V", type: "remote-inbound-rtp", localId: "O-V", packetsLost: 0, roundTripTime: 0.02 },
+    ];
+
+    const { sent, remote } = pickCoopStats(entries);
+
+    expect(sent.packetsSent).toBe(900);
+    expect(remote.packetsLost).toBe(0);
+    expect(remote.roundTripTime).toBe(0.02);
+    expect(classifyCoopQuality(readCoopQuality({ ...sent, ...remote }))).toBe("good");
+  });
+
+  it("keeps the audio report out when the video one is missing", () => {
+    const entries: CoopStatEntry[] = [
+      { id: "O-V", type: "outbound-rtp", kind: "video", packetsSent: 100 },
+      { id: "R-A", type: "remote-inbound-rtp", localId: "O-A", packetsLost: 50 },
+    ];
+
+    const { remote } = pickCoopStats(entries);
+
+    expect(remote.packetsLost).toBeUndefined();
+    expect(readCoopQuality({ packetsSent: 0 }).lossPercent).toBe(0);
   });
 
   it("reports no loss when nothing was sent yet", () => {

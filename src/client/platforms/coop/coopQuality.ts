@@ -29,6 +29,38 @@ export interface CoopRawStats {
   timestamp?: number;
 }
 
+/** One entry of an `RTCStatsReport`. */
+export interface CoopStatEntry extends CoopRawStats {
+  id?: string;
+  type?: string;
+  kind?: string;
+  mediaType?: string;
+  /** Points back to the outbound stat this remote report describes. */
+  localId?: string;
+}
+
+const isVideo = (entry: CoopStatEntry): boolean => (entry.kind ?? entry.mediaType) === "video";
+
+/**
+ * Picks the video counters of one report. The audio track has its own
+ * `remote-inbound-rtp` entry, and its loss must not speak for the picture, so
+ * the remote report follows the video sender through `localId`.
+ */
+export function pickCoopStats(entries: CoopStatEntry[]): { sent: CoopRawStats; remote: CoopRawStats } {
+  const videoOutbound = entries.find((entry) => entry.type === "outbound-rtp" && isVideo(entry));
+  const videoRemote = videoOutbound?.id
+    ? entries.find((entry) => entry.type === "remote-inbound-rtp" && entry.localId === videoOutbound.id)
+    : entries.find((entry) => entry.type === "remote-inbound-rtp" && isVideo(entry));
+  return {
+    sent: videoOutbound
+      ? { packetsSent: videoOutbound.packetsSent, bytesSent: videoOutbound.bytesSent, timestamp: videoOutbound.timestamp }
+      : {},
+    remote: videoRemote
+      ? { packetsLost: videoRemote.packetsLost, roundTripTime: videoRemote.roundTripTime, timestamp: videoRemote.timestamp }
+      : {},
+  };
+}
+
 /**
  * Turns the counters of one report into a quality sample. Counters only grow,
  * so the loss rate is the change since the previous report, not the total.
